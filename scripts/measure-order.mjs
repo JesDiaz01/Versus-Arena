@@ -156,6 +156,7 @@ for (const order of [1, 2]) {
       `   ${r.seconds}s${r.model && r.model !== MODEL ? `   ANSWERED BY ${r.model} (fallback)` : ""}`
     );
     console.log(`        ${v.verdict_short || "(no verdict_short)"}`);
+    console.log(`        ${(v.analysis || "(no analysis)").replace(/\s*\n\s*/g, "\n        ")}\n`);
   }
   const ok = rows.filter((r) => r.verdict);
   const wins = (n) => ok.filter((r) => r.verdict.winner === n).length;

@@ -717,6 +717,7 @@ body::before {
   color: var(--ink-soft);
   max-width: 720px;
   margin-bottom: 1.5rem;
+  white-space: pre-line;       /* render the analysis's blank-line paragraph breaks */
 }
 .verdict-short {
   color: var(--ink);
