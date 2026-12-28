@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&display=swap');
 
 .splash {
   position: fixed;
@@ -48,7 +47,7 @@
 }
 
 .v-title {
-  font-family: 'Cinzel', serif;
+  font-family: var(--display);
   font-weight: 900;
   font-size: 1.6rem;
   letter-spacing: 0.35em;
@@ -88,7 +87,7 @@
 }
 
 .loading-label {
-  font-family: 'Cinzel', serif;
+  font-family: var(--display);
   font-size: 0.65rem;
   letter-spacing: 0.3em;
   color: #888;
@@ -98,7 +97,7 @@
 
 /* PRESS TO START */
 .press-start {
-  font-family: 'Cinzel', serif;
+  font-family: var(--display);
   font-weight: 700;
   font-size: 1.1rem;
   letter-spacing: 0.15em;

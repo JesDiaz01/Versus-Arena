@@ -92,7 +92,7 @@ function KineticEnergyCalc() {
   return (
     <div className="calc-card">
       <h3 className="calc-title">Kinetic Energy</h3>
-      <p className="calc-desc">How hard does a character actually hit? Speed matters exponentially: doubling speed quadruples the energy.</p>
+      <p className="calc-desc">How hard a character hits, from their mass and speed. Doubling the speed quadruples the energy.</p>
       <div className="calc-row">
         <label className="calc-label">Mass</label>
         <div className="calc-input-group">
@@ -262,7 +262,7 @@ function FeatToSpeed() {
 
   return (
     <div className="calc-card">
-      <h3 className="calc-title">Feat → Speed</h3>
+      <h3 className="calc-title">Feat to Speed</h3>
       <p className="calc-desc">"Crossed X distance in Y time." The most common way to calc a character's real speed from a feat.</p>
       <div className="calc-row">
         <label className="calc-label">Distance</label>
@@ -861,7 +861,7 @@ function ImageFeatScaler() {
       <h3 className="calc-title">Image Feat Scaler</h3>
       <p className="calc-desc">
         Upload a feat image, draw a line over something of known size to set the scale, then measure
-        the explosion, crater, or blast. The tool converts pixels → real meters → volume → energy → tier.
+        the explosion, crater, or blast. The tool turns that into a real size, then an energy and a destruction tier.
         Your image stays in your browser; it is never uploaded to a server.
       </p>
 
@@ -873,7 +873,7 @@ function ImageFeatScaler() {
       </ol>
 
       <div className="scaler-warning">
-        <strong>⚠ Same-distance rule:</strong> your reference object and the feat must sit at roughly
+        <strong>Same-distance rule:</strong> your reference object and the feat must sit at roughly
         the same distance from the camera. Scaling a nearby object against a faraway one (like a
         person standing in front of a distant mountain) gives wildly wrong results because of
         perspective. For accurate feats, use a reference that's right next to (or inside) what you're measuring.
@@ -881,9 +881,8 @@ function ImageFeatScaler() {
 
       {!imgSrc && (
         <div className="scaler-dropzone" onClick={() => fileInputRef.current?.click()}>
-          <div className="dropzone-icon">⬆</div>
           <div className="dropzone-text">Click to upload a feat image</div>
-          <div className="dropzone-sub">PNG, JPG, WEBP · max 8MB · stays on your device</div>
+          <div className="dropzone-sub">PNG, JPG or WEBP, up to 8MB. It stays on your device.</div>
           <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif"
                  onChange={handleFile} style={{ display: "none" }} />
         </div>
@@ -897,13 +896,13 @@ function ImageFeatScaler() {
                 className={`scaler-mode-btn ${mode === "reference" ? "active" : ""}`}
                 onClick={() => setMode("reference")}
               >
-                1 · Set Reference
+                1. Set reference
               </button>
               <button
                 className={`scaler-mode-btn ${mode === "measure" ? "active" : ""}`}
                 onClick={() => setMode("measure")}
               >
-                2 · Measure
+                2. Measure
               </button>
             </div>
             <div className="scaler-actions">
@@ -1087,7 +1086,7 @@ function EnergyTierChart() {
     <div className="calc-card calc-card-wide">
       <h3 className="calc-title">Energy Tier Reference</h3>
       <p className="calc-desc">
-        Got an energy number from any tool above? Find which destruction tier it lands in.
+        Look up which destruction tier an energy number from the tools above lands in.
         We compare the <em>physical result</em> of a feat, not the type of energy (ki, cursed energy, chakra all count the same here).
       </p>
       <div className="tier-table">
@@ -1121,12 +1120,11 @@ export default function Tools({ onNavigate }) {
       <NavBar onNavigate={onNavigate} active="tools" />
 
       <div className="tools-container">
-        <div className="about-tag">Powerscaling Tools</div>
-        <h1 className="about-title">The <span className="vs-word">Lab</span></h1>
+        <h1 className="about-title">The Lab</h1>
         <p className="tools-intro">
-          Real physics for real debates. Calculate striking power, speed, strength, and reaction time
-          from a character's feats, or scale a feat straight from an image, then copy any result
-          into your battle as a custom feat.
+          Calculators for striking power, speed, strength and reaction time, plus a tool that
+          measures a feat straight from an image. Any result can be copied into a battle as a
+          custom feat.
         </p>
 
         <div className="calc-grid">
@@ -1138,13 +1136,12 @@ export default function Tools({ onNavigate }) {
           <Durability />
         </div>
 
-        <div className="tools-note">
-          <strong>Why this matters:</strong> A character like the Flash may be physically average,
-          but kinetic energy scales with the <em>square</em> of velocity. At Mach 20, even a 70kg body
-          carries the energy of a bomb. Speed IS strength, but remember, raw energy is only part of
-          the picture. Whether a character can <em>survive</em> their own output, deliver it, and
-          actually damage a target is what separates a number on paper from a real feat.
-        </div>
+        <p className="tools-note">
+          A character like the Flash may be physically average, but kinetic energy scales with the
+          square of velocity, so at Mach 20 even a 70kg body carries the energy of a bomb. Raw
+          energy is still only part of the picture: the character also has to survive their own
+          output and land it on the target.
+        </p>
 
         <ImageFeatScaler />
 

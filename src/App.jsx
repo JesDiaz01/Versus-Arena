@@ -1,6 +1,7 @@
 import { useState, useEffect, useEffectEvent, useRef } from "react";
+import "./App.css"; // first, so each component's own styles build on it
 import SplashScreen from "./SplashScreen";
-import BattleArena, { DEFAULT_ADJUST } from "./BattleArena";
+import BattleArena from "./BattleArena";
 import SharedBattle from "./SharedBattle";
 import About from "./About";
 import FAQ from "./FAQ";
@@ -15,16 +16,37 @@ import MyBattles from "./MyBattles";
 import NavBar from "./NavBar";
 import WhatsNew from "./WhatsNew";
 import { useAuth } from "./AuthContext";
-import "./App.css";
 import CanItBeatGoku from "./CanItBeatGoku";
-import { PRESETS, PresetImg } from "./presets";
+import { EMPTY_FIGHTER, EMPTY_SETUP, SETTINGS } from "./arenaSetup";
+
+// The splash plays once per browser tab session, not on every reload.
+const SPLASH_KEY = "va-entered";
+function hasEntered() {
+  try { return window.sessionStorage.getItem(SPLASH_KEY) === "1"; } catch { return false; }
+}
+
+// A saved battle as arena setup, so it can be changed and run again. Saved settings are
+// checked against the current choices: an old battle may carry one that no longer exists.
+function setupFromBattle(data) {
+  const fighter = (name, universe, feats) => ({
+    ...EMPTY_FIGHTER,
+    name: name || "",
+    universe: universe || "",
+    feats: Array.isArray(feats) ? feats : [],
+  });
+  const settings = { ...EMPTY_SETUP.settings };
+  for (const { key, options } of SETTINGS) {
+    if (options.some((o) => o.value === data[key])) settings[key] = data[key];
+  }
+  return { fighters: [fighter(data.f1, data.u1, data.claims1), fighter(data.f2, data.u2, data.claims2)], settings };
+}
 
 export default function App() {
   // Auth session, used only to gate the "My Battles" entry points (nav link +
   // account page). Anonymous users get user === null and see none of it.
   // `recovery` is true when the visitor arrived from a reset-password email.
   const { user, recovery, linkError } = useAuth();
-  const [entered, setEntered] = useState(false);
+  const [entered, setEntered] = useState(hasEntered);
   const [page, setPage] = useState("home");
   const [sharedBattle, setSharedBattle] = useState(null);
   const [sharedLoading, setSharedLoading] = useState(false);
@@ -40,55 +62,9 @@ export default function App() {
   const [sharedFromHistory, setSharedFromHistory] = useState(false);
   const [showGoku, setShowGoku] = useState(false);
 
-  // Battle INPUT state lives here (not in BattleArena) so it survives in-site
-  // navigation: App never unmounts, but BattleArena does when you switch pages,
-  // which would otherwise destroy these. Passed down to BattleArena as props.
-  // (Verdict result, loading, and cancel state stay inside BattleArena.)
-  const [f1, setF1] = useState("");
-  const [f2, setF2] = useState("");
-  const [u1, setU1] = useState("");
-  const [u2, setU2] = useState("");
-  const [override1, setOverride1] = useState(null);
-  const [override2, setOverride2] = useState(null);
-  const [claims1, setClaims1] = useState([]);
-  const [claims2, setClaims2] = useState([]);
-  const [draft1, setDraft1] = useState("");
-  const [draft2, setDraft2] = useState("");
-  const [battleType, setBattleType] = useState("Standard Fight");
-  const [location, setLocation] = useState("Neutral Terrain");
-  const [power, setPower] = useState("Canon Only");
-  const [depth, setDepth] = useState("Quick Verdict");
-  const [imgAdjust1, setImgAdjust1] = useState(DEFAULT_ADJUST);
-  const [imgAdjust2, setImgAdjust2] = useState(DEFAULT_ADJUST);
-  const [imgAdjusted1, setImgAdjusted1] = useState(false);
-  const [imgAdjusted2, setImgAdjusted2] = useState(false);
-
-  // Hero "matchup spotlight" rotator. loadPresetRef is handed to BattleArena, which
-  // registers its loadPreset into .current, so tapping a spotlight shows that preset's
-  // STORED verdict (no fetch). One preset shown at a time, auto-advancing every 5s.
-  const loadPresetRef = useRef(null);
-  const [presetIndex, setPresetIndex] = useState(0);
-  const [presetPaused, setPresetPaused] = useState(false);
-  const prevPreset = () => setPresetIndex(i => (i - 1 + PRESETS.length) % PRESETS.length);
-  const nextPreset = () => setPresetIndex(i => (i + 1) % PRESETS.length);
-  // Auto-advance every 5s; pause on hover; reset on any change (presetIndex in deps);
-  // disabled under prefers-reduced-motion and skipped when there is only one preset.
-  useEffect(() => {
-    if (presetPaused || PRESETS.length <= 1) return;
-    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const t = setInterval(() => setPresetIndex(i => (i + 1) % PRESETS.length), 5000);
-    return () => clearInterval(t);
-  }, [presetPaused, presetIndex]);
-
-  // Warm the browser cache with every preset image once on mount, so that when the
-  // rotator swaps to the next matchup the new src is already decoded and paints
-  // instantly instead of lingering on the previous card's image for a beat.
-  useEffect(() => {
-    PRESETS.forEach(p => {
-      if (p.image1) { const a = new Image(); a.src = p.image1; }
-      if (p.image2) { const b = new Image(); b.src = p.image2; }
-    });
-  }, []);
+  // What the visitor has entered for the next battle. It lives here, not in BattleArena, so
+  // it survives in-site navigation: BattleArena unmounts on every page change, App never does.
+  const [setup, setSetup] = useState(EMPTY_SETUP);
 
   // When you switch pages, jump back to the top so you land at the start of the
   // new page (e.g. the arena on home) instead of staying scrolled down where the
@@ -167,8 +143,12 @@ export default function App() {
   // NavBar, so a page needs one prop instead of a handler per link. "goku" is the
   // only target with an address of its own (?goku=1).
   function navigate(target) {
-    if (target !== (showGoku ? "goku" : page)) {
+    // An open battle has its own address, so leaving it always counts as a move.
+    const current = sharedBattleId ? "battle" : showGoku ? "goku" : page;
+    if (target !== current) {
       window.history.pushState({ page: target }, "", target === "goku" ? "?goku=1" : window.location.pathname);
+    } else {
+      window.scrollTo(0, 0); // already here, so just return to the top
     }
     showView({ page: target });
   }
@@ -193,6 +173,17 @@ export default function App() {
     showView({ page: "home" });
   }
 
+  // Load a saved battle's fighters, feats and settings into the arena and go there.
+  function editSharedBattle(data) {
+    setSetup(setupFromBattle(data));
+    navigate("home");
+  }
+
+  function enter() {
+    setEntered(true);
+    try { window.sessionStorage.setItem(SPLASH_KEY, "1"); } catch { /* plays again next time */ }
+  }
+
   // Arriving from an email link (valid recovery OR a dead/expired one) lands the
   // user with page still "home" and entered still false. Pin them to the accounts
   // page and mark the app entered, so that when the flag later clears (password
@@ -209,21 +200,16 @@ export default function App() {
   // them click "Press to Start" before they can set a new password would look like
   // the link was broken.
   if (!entered && !recovery && !linkError) {
-    return <SplashScreen onEnter={() => setEntered(true)} />;
+    return <SplashScreen onEnter={enter} />;
   }
+
+  const footer = <Footer onNavigate={navigate} />;
 
   if (page === "about") {
     return (
       <>
         <About onNavigate={navigate} />
-        <Footer
-          onHome={() => navigate("home")}
-          onAbout={() => navigate("about")}
-          onLeaderboard={() => navigate("leaderboard")}
-          onPrivacy={() => navigate("privacy")}
-          onDisclaimer={() => navigate("disclaimer")}
-          onFaq={() => navigate("faq")}
-        />
+        {footer}
       </>
     );
   }
@@ -232,14 +218,7 @@ export default function App() {
     return (
       <>
         <FAQ onNavigate={navigate} />
-        <Footer
-          onHome={() => navigate("home")}
-          onAbout={() => navigate("about")}
-          onLeaderboard={() => navigate("leaderboard")}
-          onPrivacy={() => navigate("privacy")}
-          onDisclaimer={() => navigate("disclaimer")}
-          onFaq={() => navigate("faq")}
-        />
+        {footer}
       </>
     );
   }
@@ -248,14 +227,7 @@ export default function App() {
     return (
       <>
         <Tools onNavigate={navigate} />
-        <Footer
-          onHome={() => navigate("home")}
-          onAbout={() => navigate("about")}
-          onLeaderboard={() => navigate("leaderboard")}
-          onPrivacy={() => navigate("privacy")}
-          onDisclaimer={() => navigate("disclaimer")}
-          onFaq={() => navigate("faq")}
-        />
+        {footer}
       </>
     );
   }
@@ -264,14 +236,7 @@ export default function App() {
     return (
       <>
         <Leaderboard onNavigate={navigate} />
-        <Footer
-          onHome={() => navigate("home")}
-          onAbout={() => navigate("about")}
-          onLeaderboard={() => navigate("leaderboard")}
-          onPrivacy={() => navigate("privacy")}
-          onDisclaimer={() => navigate("disclaimer")}
-          onFaq={() => navigate("faq")}
-        />
+        {footer}
       </>
     );
   }
@@ -280,14 +245,7 @@ export default function App() {
     return (
       <>
         <PrivacyPolicy onNavigate={navigate} />
-        <Footer
-          onHome={() => navigate("home")}
-          onAbout={() => navigate("about")}
-          onLeaderboard={() => navigate("leaderboard")}
-          onPrivacy={() => navigate("privacy")}
-          onDisclaimer={() => navigate("disclaimer")}
-          onFaq={() => navigate("faq")}
-        />
+        {footer}
       </>
     );
   }
@@ -296,14 +254,7 @@ export default function App() {
     return (
       <>
         <Disclaimer onNavigate={navigate} />
-        <Footer
-          onHome={() => navigate("home")}
-          onAbout={() => navigate("about")}
-          onLeaderboard={() => navigate("leaderboard")}
-          onPrivacy={() => navigate("privacy")}
-          onDisclaimer={() => navigate("disclaimer")}
-          onFaq={() => navigate("faq")}
-        />
+        {footer}
       </>
     );
   }
@@ -316,26 +267,13 @@ export default function App() {
     return (
       <>
         <ComingSoon
-          // Signed in, the eyebrow states STATUS ("Signed In") rather than repeating
-          // the title's "Account"; signed out it names the section. Kept as a string
-          // either way so the shell's bordered tag never renders empty.
-          tag={user ? "Signed In" : "Accounts"}
-          title={user
-            ? <>Your <span className="vs-word">Account</span></>
-            : <>Join the <span className="vs-word">Arena</span></>}
+          title={user ? "Your account" : "Join the Arena"}
           onNavigate={navigate}
           active="signup"
         >
           <AuthPanel onViewBattles={() => navigate("mybattles")} />
         </ComingSoon>
-        <Footer
-          onHome={() => navigate("home")}
-          onAbout={() => navigate("about")}
-          onLeaderboard={() => navigate("leaderboard")}
-          onPrivacy={() => navigate("privacy")}
-          onDisclaimer={() => navigate("disclaimer")}
-          onFaq={() => navigate("faq")}
-        />
+        {footer}
       </>
     );
   }
@@ -344,42 +282,20 @@ export default function App() {
     return (
       <>
         <ComingSoon
-          tag="Ranked Mode"
-          title={<>Ranked <span className="vs-word">Mode</span></>}
+          title="Ranked mode"
           onNavigate={navigate}
           active="categories"
         >
           <div className="about-section">
-            <p className="about-lead">Ranked Mode is coming soon.</p>
+            <p className="about-lead">Ranked mode isn't live yet.</p>
             <p>
-              Battle other users head to head, climb the ranks, and prove your
-              powerscaling. Every win moves you up the ladder; every upset shakes the
-              standings.
-            </p>
-          </div>
-
-          <div className="about-divider" />
-
-          <div className="about-section">
-            <h2 className="about-subtitle">What's Coming</h2>
-            <ul className="leaderboard-list">
-              <li>Head-to-head matches against other users</li>
-              <li>A climbing rank and a global ladder</li>
-              <li>Seasonal resets and placement battles</li>
-            </ul>
-            <p className="about-quiet">
-              Not live yet - we're building it. For now, settle any debate in the Arena.
+              When it opens you'll battle other users head to head and climb a global ladder,
+              with placement battles at the start and a reset each season. Until then, every
+              fight you run in the Arena is unranked.
             </p>
           </div>
         </ComingSoon>
-        <Footer
-          onHome={() => navigate("home")}
-          onAbout={() => navigate("about")}
-          onLeaderboard={() => navigate("leaderboard")}
-          onPrivacy={() => navigate("privacy")}
-          onDisclaimer={() => navigate("disclaimer")}
-          onFaq={() => navigate("faq")}
-        />
+        {footer}
       </>
     );
   }
@@ -391,14 +307,7 @@ export default function App() {
     return (
       <>
         <MyBattles onNavigate={navigate} onOpenBattle={openSavedBattle} />
-        <Footer
-          onHome={() => navigate("home")}
-          onAbout={() => navigate("about")}
-          onLeaderboard={() => navigate("leaderboard")}
-          onPrivacy={() => navigate("privacy")}
-          onDisclaimer={() => navigate("disclaimer")}
-          onFaq={() => navigate("faq")}
-        />
+        {footer}
       </>
     );
   }
@@ -438,11 +347,17 @@ export default function App() {
 
   if (sharedBattle) {
     return (
-      <SharedBattle
-        battle={sharedBattle}
-        battleId={sharedBattleId}
-        onBackToArena={closeSharedBattle}
-      />
+      <>
+        <SharedBattle
+          battle={sharedBattle}
+          battleId={sharedBattleId}
+          fromHistory={sharedFromHistory}
+          onNavigate={navigate}
+          onClose={closeSharedBattle}
+          onEdit={editSharedBattle}
+        />
+        {footer}
+      </>
     );
   }
 
@@ -458,71 +373,16 @@ export default function App() {
     <div className="page">
       <NavBar onNavigate={navigate} active="home" />
 
-      <div className="hero">
-        <div className="hero-tag">Settle the debate</div>
-        <h1>Who Would<br /><span className="vs-word">Win?</span></h1>
-        <p className="hero-sub">
-          Pick any two fictional characters from any universe.
-          Every verdict is weighed against feats, powerscaling, and lore.
-        </p>
-
+      <main>
+        <header className="hero">
+          <h1>Who would win?</h1>
+          <p>Pick any two characters and an AI judge argues out who wins.</p>
+        </header>
+        <BattleArena setup={setup} onSetup={setSetup} />
         <WhatsNew />
+      </main>
 
-        {/* Matchup spotlight: a wide cinematic band below the hero title. < > change the
-            matchup; tapping the band shows its STORED verdict via the loadPreset BattleArena
-            registered on loadPresetRef. Auto-advances every 5s (paused on hover). */}
-        <div
-          className="spotlight"
-          onMouseEnter={() => setPresetPaused(true)}
-          onMouseLeave={() => setPresetPaused(false)}
-        >
-          <button type="button" className="spotlight-arrow left" onClick={prevPreset} aria-label="Previous matchup">{"<"}</button>
-          <button
-            type="button"
-            className="spotlight-band"
-            onClick={() => { const p = PRESETS[presetIndex]; if (loadPresetRef.current) loadPresetRef.current(p); }}
-            aria-label={"Show verdict: " + PRESETS[presetIndex].label}
-          >
-            <PresetImg key={PRESETS[presetIndex].id + "-1"} src={PRESETS[presetIndex].image1} side="left" pos={PRESETS[presetIndex].leftPos} scale={PRESETS[presetIndex].leftScale} />
-            <PresetImg key={PRESETS[presetIndex].id + "-2"} src={PRESETS[presetIndex].image2} side="right" pos={PRESETS[presetIndex].rightPos} scale={PRESETS[presetIndex].rightScale} />
-            <span className="spotlight-vs">VS</span>
-            <div className="spotlight-caption">
-              <span className="spotlight-title">{PRESETS[presetIndex].label}</span>
-              <span className="spotlight-hint">Tap to see the verdict</span>
-            </div>
-          </button>
-          <button type="button" className="spotlight-arrow right" onClick={nextPreset} aria-label="Next matchup">{">"}</button>
-        </div>
-      </div>
-
-      <BattleArena
-        f1={f1} setF1={setF1} f2={f2} setF2={setF2}
-        u1={u1} setU1={setU1} u2={u2} setU2={setU2}
-        override1={override1} setOverride1={setOverride1}
-        override2={override2} setOverride2={setOverride2}
-        claims1={claims1} setClaims1={setClaims1}
-        claims2={claims2} setClaims2={setClaims2}
-        draft1={draft1} setDraft1={setDraft1}
-        draft2={draft2} setDraft2={setDraft2}
-        battleType={battleType} setBattleType={setBattleType}
-        location={location} setLocation={setLocation}
-        power={power} setPower={setPower}
-        depth={depth} setDepth={setDepth}
-        imgAdjust1={imgAdjust1} setImgAdjust1={setImgAdjust1}
-        imgAdjust2={imgAdjust2} setImgAdjust2={setImgAdjust2}
-        imgAdjusted1={imgAdjusted1} setImgAdjusted1={setImgAdjusted1}
-        imgAdjusted2={imgAdjusted2} setImgAdjusted2={setImgAdjusted2}
-        loadPresetRef={loadPresetRef}
-      />
-
-      <Footer
-        onHome={() => navigate("home")}
-        onAbout={() => navigate("about")}
-        onLeaderboard={() => navigate("leaderboard")}
-        onPrivacy={() => navigate("privacy")}
-        onDisclaimer={() => navigate("disclaimer")}
-        onFaq={() => navigate("faq")}
-      />
+      {footer}
     </div>
   );
 }

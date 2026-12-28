@@ -148,7 +148,7 @@ export default function FeatWheel({ title, items, onSpinStart, onResult, size, a
                   fontSize={fontSize}
                   fill="var(--ink)"
                   fontWeight="600"
-                  fontFamily="Inter, sans-serif"
+                  fontFamily="Inter Variable, sans-serif"
                   textLength={clampLabel ? LABEL_MAX_LEN : undefined}
                   lengthAdjust={clampLabel ? "spacingAndGlyphs" : undefined}
                 >
@@ -186,7 +186,7 @@ export default function FeatWheel({ title, items, onSpinStart, onResult, size, a
           textAnchor="middle"
           dominantBaseline="middle"
           fill="white"
-          fontFamily="Cinzel, serif"
+          fontFamily="Cinzel Variable, serif"
           fontSize="12"
           fontWeight="700"
           style={{ pointerEvents: "none", userSelect: "none" }}

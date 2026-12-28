@@ -26,16 +26,14 @@ export default function PrivacyPolicy({ onNavigate }) {
           }
           .pp-inner { width: 100%; max-width: 760px; }
           .pp-title {
-            font-family: "Cinzel", serif;
+            font-family: var(--display);
             font-weight: 900;
             font-size: 40px;
-            letter-spacing: 0.04em;
-            text-transform: uppercase;
             margin: 0 0 8px;
             color: var(--ink);
           }
           .pp-updated {
-            font-family: "Inter", sans-serif;
+            font-family: var(--body);
             font-size: 13px;
             color: var(--muted);
             margin: 0 0 36px;
@@ -48,21 +46,17 @@ export default function PrivacyPolicy({ onNavigate }) {
             margin: 0 0 40px;
           }
           .pp-tldr strong {
-            font-family: "Cinzel", serif;
+            font-family: var(--display);
             font-weight: 700;
-            letter-spacing: 0.06em;
-            text-transform: uppercase;
             font-size: 13px;
-            color: var(--gold);
+            color: var(--gold-text);
             display: block;
             margin-bottom: 8px;
           }
           .pp-inner h2 {
-            font-family: "Cinzel", serif;
+            font-family: var(--display);
             font-weight: 700;
             font-size: 20px;
-            letter-spacing: 0.05em;
-            text-transform: uppercase;
             color: var(--ink);
             margin: 40px 0 14px;
             padding-bottom: 10px;
@@ -70,7 +64,7 @@ export default function PrivacyPolicy({ onNavigate }) {
           }
           .pp-inner p,
           .pp-inner li {
-            font-family: "Inter", sans-serif;
+            font-family: var(--body);
             font-size: 16px;
             line-height: 1.75;
             color: var(--ink-soft);
@@ -80,12 +74,12 @@ export default function PrivacyPolicy({ onNavigate }) {
           .pp-inner li { margin-bottom: 10px; }
           .pp-inner li strong { color: var(--ink); }
           .pp-inner a {
-            color: var(--gold);
+            color: var(--gold-text);
             text-decoration: none;
             border-bottom: 1px solid var(--line-strong);
           }
           .pp-inner a:hover { color: var(--gold-bright); }
-          .pp-cta { margin-top: 44px; text-align: center; }
+          .pp-cta { margin-top: 44px; }
           @media (max-width: 768px) {
             .pp-wrap { padding: 28px 18px 64px; }
             .pp-title { font-size: 30px; }

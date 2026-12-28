@@ -104,12 +104,11 @@ export default function Leaderboard({ onNavigate }) {
       <NavBar onNavigate={onNavigate} active="leaderboard" />
 
       <div className="about-container">
-        <div className="about-tag">The Rankings</div>
-        <h1 className="about-title">Trending <span className="vs-word">Matchups</span></h1>
+        <h1 className="about-title">Trending Matchups</h1>
 
         <style>{`
-          .lb-intro { font-family: 'Inter', sans-serif; color: var(--ink-soft); line-height: 1.7; margin: 0 0 28px; }
-          .lb-note { font-family: 'Inter', sans-serif; color: var(--ink-soft); line-height: 1.7; }
+          .lb-intro { font-family: var(--body); color: var(--ink-soft); line-height: 1.7; margin: 0 0 28px; }
+          .lb-note { font-family: var(--body); color: var(--ink-soft); line-height: 1.7; }
           .lb-list { list-style: none; margin: 0; padding: 0; }
           .lb-row {
             display: grid;
@@ -122,14 +121,11 @@ export default function Leaderboard({ onNavigate }) {
                count opt back into centering individually below. */
             align-items: start;
             gap: 0.75rem;
-            padding: 1rem 1.25rem;
-            margin-bottom: 0.75rem;
-            background: var(--surface);
-            border: 1px solid var(--line);
-            border-radius: 6px;
+            padding: 1.2rem 0;
+            border-top: 1px solid var(--line-strong);
           }
-          .lb-row:first-child { border-color: var(--gold); box-shadow: 0 6px 20px rgba(184,134,11,0.14); }
-          .lb-rank { font-family: 'Cinzel', serif; font-weight: 900; font-size: 1.25rem; color: var(--gold); text-align: center; align-self: center; }
+          .lb-row:last-child { border-bottom: 1px solid var(--line-strong); }
+          .lb-rank { font-family: var(--display); font-weight: 900; font-size: 1.25rem; color: var(--gold-text); text-align: center; align-self: center; }
           .lb-fighter { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 0.35rem; min-width: 0; }
           .lb-avatar {
             width: 76px; height: 76px; border-radius: 50%; overflow: hidden;
@@ -142,14 +138,14 @@ export default function Leaderboard({ onNavigate }) {
              TOP keeps the head in frame -- wiki art is usually full-body and portrait, so a
              centered crop decapitates the character and shows the torso instead. */
           .lb-photo { width: 100%; height: 100%; object-fit: cover; object-position: 50% 0%; }
-          .lb-name { font-family: 'Cinzel', serif; font-weight: 700; font-size: 0.95rem; color: var(--ink); line-height: 1.2; word-break: break-word; }
-          .lb-universe { font-family: 'Inter', sans-serif; font-size: 0.72rem; color: var(--muted); }
+          .lb-name { font-family: var(--display); font-weight: 700; font-size: 0.95rem; color: var(--ink); line-height: 1.2; word-break: break-word; }
+          .lb-universe { font-family: var(--body); font-size: 0.72rem; color: var(--muted); }
           /* Sits level with the middle of the avatars rather than the middle of the row,
              so a tall two-line name below does not drag it out from between the portraits.
              The offset is half the avatar height minus half this line's own height. */
-          .lb-vs { font-family: 'Cinzel', serif; font-style: italic; color: var(--gold); font-size: 0.9rem; align-self: start; margin-top: 30px; }
-          .lb-count { font-family: 'Inter', sans-serif; font-size: 0.78rem; color: var(--ink-soft); text-align: right; white-space: nowrap; align-self: center; }
-          .lb-count strong { display: block; font-family: 'Cinzel', serif; font-size: 1.1rem; color: var(--ink); }
+          .lb-vs { font-family: var(--display); font-style: italic; color: var(--gold-text); font-size: 0.9rem; align-self: start; margin-top: 30px; }
+          .lb-count { font-family: var(--body); font-size: 0.78rem; color: var(--ink-soft); text-align: right; white-space: nowrap; align-self: center; }
+          .lb-count strong { display: block; font-family: var(--display); font-size: 1.1rem; color: var(--ink); }
           @media (max-width: 560px) {
             .lb-row { grid-template-columns: 1.5rem 1fr auto 1fr; row-gap: 0.5rem; }
             .lb-count { grid-column: 1 / -1; text-align: center; }
@@ -160,8 +156,7 @@ export default function Leaderboard({ onNavigate }) {
         `}</style>
 
         <p className="lb-intro">
-          The battles everyone's running right now, ranked by how often they're fought over
-          the last 7 days. Every time a matchup runs in the Arena, it climbs the board.
+          The matchups people have run most in the Arena over the last 7 days.
         </p>
 
         {status === "loading" && <p className="lb-note">Loading the rankings...</p>}
@@ -172,8 +167,7 @@ export default function Leaderboard({ onNavigate }) {
 
         {status === "ready" && matchups.length === 0 && (
           <p className="lb-note">
-            No battles have been fought this week yet. Be the first, run a matchup in the
-            Arena and watch it climb the board.
+            No battles have been fought this week yet. Run one in the Arena and it will show up here.
           </p>
         )}
 
@@ -196,7 +190,7 @@ export default function Leaderboard({ onNavigate }) {
 
         <div className="about-section about-footer-cta">
           <button className="fight-btn about-cta-btn" onClick={() => onNavigate("home")}>
-            Enter the Arena
+            Start a battle
           </button>
         </div>
       </div>

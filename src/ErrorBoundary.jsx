@@ -52,7 +52,7 @@ export default class ErrorBoundary extends Component {
         padding: "2rem",
       }}>
         <div style={{
-          fontFamily: '"Cinzel", serif',
+          fontFamily: 'var(--display)',
           fontSize: "0.8rem",
           letterSpacing: "0.35em",
           textTransform: "uppercase",
@@ -62,7 +62,7 @@ export default class ErrorBoundary extends Component {
           Versus Arena
         </div>
         <h1 style={{
-          fontFamily: '"Cinzel", serif',
+          fontFamily: 'var(--display)',
           fontSize: "1.6rem",
           color: "#1A1A1A",
           margin: "0 0 0.75rem",
@@ -70,13 +70,12 @@ export default class ErrorBoundary extends Component {
           Something went wrong
         </h1>
         <p style={{ color: "#8A8479", maxWidth: "26rem", margin: "0 0 1.75rem", lineHeight: 1.6 }}>
-          The Arena hit an unexpected snag. This is on our end, not yours.
-          Refreshing usually clears it.
+          This is a problem on our end. Refreshing the page usually clears it.
         </p>
         <button
           onClick={() => window.location.reload()}
           style={{
-            fontFamily: '"Cinzel", serif',
+            fontFamily: 'var(--display)',
             fontSize: "0.75rem",
             letterSpacing: "0.2em",
             textTransform: "uppercase",

@@ -320,7 +320,6 @@ export default function AuthPanel({ onViewBattles }) {
       <div className="auth-shell">
         <div className="auth-card">
           <VLogo className="auth-logo" />
-          <span className="auth-rule" aria-hidden="true" />
           <p className="auth-lead">Accounts are temporarily unavailable.</p>
           <p className="auth-text">
             We could not reach the accounts service right now. The rest of the Arena
@@ -337,7 +336,6 @@ export default function AuthPanel({ onViewBattles }) {
       <div className="auth-shell">
         <div className="auth-card">
           <VLogo className="auth-logo" />
-          <span className="auth-rule" aria-hidden="true" />
           <p className="auth-loading">Loading...</p>
         </div>
       </div>
@@ -355,7 +353,6 @@ export default function AuthPanel({ onViewBattles }) {
       <div className="auth-shell">
         <div className="auth-card">
           <VLogo className="auth-logo" />
-          <span className="auth-rule" aria-hidden="true" />
           <h2 className="auth-heading">
             {expired ? "This link has expired" : "This link is no longer valid"}
           </h2>
@@ -401,7 +398,6 @@ export default function AuthPanel({ onViewBattles }) {
       <div className="auth-shell">
         <div className="auth-card">
           <VLogo className="auth-logo" />
-          <span className="auth-rule" aria-hidden="true" />
           <h2 className="auth-heading">Set a new password</h2>
           <p className="auth-text">
             Choose a new password for <strong>{user ? user.email : "your account"}</strong>.
@@ -460,7 +456,6 @@ export default function AuthPanel({ onViewBattles }) {
       <div className="auth-shell">
         <div className="auth-card">
           <VLogo className="auth-logo" />
-          <span className="auth-rule" aria-hidden="true" />
           <h2 className="auth-heading">Your account has been deleted</h2>
           <p className="auth-text">
             Your sign-in details and saved battle history are gone. Thanks for stopping
@@ -487,7 +482,6 @@ export default function AuthPanel({ onViewBattles }) {
       <div className="auth-shell">
         <div className="auth-card">
           <VLogo className="auth-logo" />
-          <span className="auth-rule" aria-hidden="true" />
           <p className="auth-lead">
             You're signed in as <strong>{user.email}</strong>.
           </p>
@@ -511,7 +505,7 @@ export default function AuthPanel({ onViewBattles }) {
             .auth-danger { margin-top: 2rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
             .auth-danger-toggle {
               background: none; border: none; padding: 0; cursor: pointer;
-              font-family: 'Inter', sans-serif; font-size: 0.78rem; color: var(--muted);
+              font-family: var(--body); font-size: 0.78rem; color: var(--muted);
               text-decoration: underline; text-underline-offset: 3px;
             }
             .auth-danger-toggle:hover { color: #9b2c2c; }
@@ -520,30 +514,30 @@ export default function AuthPanel({ onViewBattles }) {
               background: rgba(155,44,44,0.06); padding: 1rem 1.15rem; text-align: left;
             }
             .auth-danger-panel p {
-              font-family: 'Inter', sans-serif; font-size: 0.85rem; line-height: 1.65;
+              font-family: var(--body); font-size: 0.85rem; line-height: 1.65;
               color: var(--ink-soft); margin: 0 0 0.7rem;
             }
             .auth-danger-panel strong { color: #9b2c2c; }
             .auth-danger-label {
               display: block; margin-bottom: 0.4rem;
-              font-family: 'Inter', sans-serif; font-size: 0.85rem; color: var(--ink-soft);
+              font-family: var(--body); font-size: 0.85rem; color: var(--ink-soft);
             }
             .auth-danger-label strong { color: #9b2c2c; }
             .auth-danger-input {
               width: 100%; box-sizing: border-box; margin-bottom: 0.7rem;
-              font-family: 'Inter', sans-serif; font-size: 0.9rem;
+              font-family: var(--body); font-size: 0.9rem;
               padding: 0.6rem 0.7rem; border: 1px solid var(--line-strong);
               border-radius: 4px; background: var(--surface); color: var(--ink);
             }
             .auth-danger-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
             .auth-danger-go {
-              font-family: 'Inter', sans-serif; font-size: 0.78rem;
+              font-family: var(--body); font-size: 0.78rem;
               background: #9b2c2c; color: #fff; border: 1px solid #9b2c2c;
               border-radius: 4px; padding: 0.5rem 0.95rem; cursor: pointer;
             }
             .auth-danger-go:disabled { opacity: 0.55; cursor: default; }
             .auth-danger-cancel {
-              font-family: 'Inter', sans-serif; font-size: 0.78rem;
+              font-family: var(--body); font-size: 0.78rem;
               background: transparent; color: var(--ink-soft);
               border: 1px solid var(--line-strong);
               border-radius: 4px; padding: 0.5rem 0.95rem; cursor: pointer;
@@ -624,7 +618,6 @@ export default function AuthPanel({ onViewBattles }) {
     <div className="auth-shell">
       <div className="auth-card">
       <VLogo className="auth-logo" />
-      <span className="auth-rule" aria-hidden="true" />
       {!isForgot && (
         <div className="auth-tabs" role="tablist">
           <button

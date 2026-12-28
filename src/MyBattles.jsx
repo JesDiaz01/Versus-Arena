@@ -264,62 +264,60 @@ export default function MyBattles({ onNavigate, onOpenBattle }) {
       <NavBar onNavigate={onNavigate} active="mybattles" />
 
       <div className="about-container">
-        <div className="about-tag">Accounts</div>
-        <h1 className="about-title" ref={headingRef}>My <span className="vs-word">Battles</span></h1>
+        <h1 className="about-title" ref={headingRef}>My Battles</h1>
 
         <style>{`
           .mb-list { list-style: none; margin: 0; padding: 0; }
-          .mb-entry { margin-bottom: 0.75rem; }
-          .mb-row { display: flex; align-items: stretch; gap: 0.5rem; }
+          .mb-entry { border-top: 1px solid var(--line-strong); }
+          .mb-entry:last-child { border-bottom: 1px solid var(--line-strong); }
+          .mb-row { display: flex; align-items: center; gap: 0.5rem; }
           .mb-item {
             flex: 1;
+            min-width: 0;
             display: flex;
             align-items: baseline;
             justify-content: space-between;
             gap: 1rem;
             text-align: left;
-            background: var(--surface);
-            border: 1px solid var(--line);
-            border-radius: 4px;
-            padding: 1rem 1.25rem;
+            background: none;
+            border: 0;
+            padding: 1.1rem 0;
             cursor: pointer;
-            font-family: 'Inter', sans-serif;
-            transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s;
+            font-family: var(--body);
           }
-          .mb-item:hover {
-            border-color: var(--gold);
-            box-shadow: 0 6px 18px rgba(184,134,11,0.12);
-            transform: translateY(-1px);
-          }
+          .mb-item:hover .mb-matchup { text-decoration: underline; text-decoration-color: var(--gold); text-underline-offset: 4px; }
           .mb-matchup {
-            font-family: 'Cinzel', serif;
+            font-family: var(--display);
             font-weight: 700;
             font-size: 1.05rem;
             color: var(--ink);
             letter-spacing: 0.02em;
           }
-          .mb-vs { color: var(--gold); font-style: italic; margin: 0 0.4rem; }
+          .mb-vs { color: var(--gold-text); font-style: italic; margin: 0 0.4rem; }
           .mb-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 0.2rem; white-space: nowrap; }
           .mb-winner { font-size: 0.8rem; color: var(--ink-soft); }
-          .mb-winner strong { color: var(--gold); font-weight: 600; }
+          .mb-winner strong { color: var(--gold-text); font-weight: 600; }
           .mb-date { font-size: 0.72rem; color: var(--muted); }
           .mb-note { font-size: 1.05rem; color: var(--ink-soft); line-height: 1.7; }
-          .mb-error { font-family: 'Inter', sans-serif; font-size: 0.9rem; color: #9b2c2c; margin: 0 0 0.75rem; }
+          .mb-error { font-family: var(--body); font-size: 0.9rem; color: #9b2c2c; margin: 0 0 0.75rem; }
           .mb-remove {
             flex: 0 0 auto;
-            font-family: 'Inter', sans-serif;
-            font-size: 0.75rem;
-            color: var(--muted);
+            font-family: var(--body);
+            font-size: 0.8rem;
+            color: var(--ink-soft);
             background: transparent;
-            border: 1px solid var(--line);
+            border: 0;
             border-radius: 4px;
-            padding: 0 0.85rem;
+            min-height: 40px;
+            padding: 0 0.6rem;
+            text-decoration: underline;
+            text-underline-offset: 3px;
             cursor: pointer;
             white-space: nowrap;
             transition: color 0.2s, border-color 0.2s, background 0.2s;
           }
-          .mb-remove:hover { color: #9b2c2c; border-color: #9b2c2c; }
-          .mb-remove.confirming { color: #fff; background: #9b2c2c; border-color: #9b2c2c; }
+          .mb-remove:hover { color: #9b2c2c; }
+          .mb-remove.confirming { color: #fff; background: #9b2c2c; text-decoration: none; }
           .mb-remove:disabled { opacity: 0.6; cursor: default; }
           .mb-pager {
             display: flex;
@@ -330,7 +328,7 @@ export default function MyBattles({ onNavigate, onOpenBattle }) {
             margin: 1.5rem 0 0;
           }
           .mb-page-btn {
-            font-family: 'Cinzel', serif;
+            font-family: var(--display);
             font-size: 0.8rem;
             letter-spacing: 0.06em;
             min-width: 2.3rem;
@@ -342,10 +340,10 @@ export default function MyBattles({ onNavigate, onOpenBattle }) {
             cursor: pointer;
             transition: border-color 0.2s, color 0.2s, background 0.2s;
           }
-          .mb-page-btn:hover:not(:disabled) { border-color: var(--gold); color: var(--gold); }
+          .mb-page-btn:hover:not(:disabled) { border-color: var(--gold); color: var(--gold-text); }
           .mb-page-btn.current {
             border-color: var(--gold);
-            color: var(--gold);
+            color: var(--gold-text);
             background: rgba(184,134,11,0.10);
             font-weight: 700;
             cursor: default;
@@ -357,7 +355,7 @@ export default function MyBattles({ onNavigate, onOpenBattle }) {
             padding: 0.5rem 0.9rem;
           }
           .mb-page-gap {
-            font-family: 'Cinzel', serif;
+            font-family: var(--display);
             font-size: 0.8rem;
             color: var(--muted);
             padding: 0 0.1rem;
@@ -366,50 +364,58 @@ export default function MyBattles({ onNavigate, onOpenBattle }) {
           .mb-page-count {
             width: 100%;
             text-align: center;
-            font-family: 'Inter', sans-serif;
+            font-family: var(--body);
             font-size: 0.72rem;
             color: var(--muted);
             margin: 0.35rem 0 0;
           }
           .mb-delete {
             flex: 0 0 auto;
-            font-family: 'Inter', sans-serif;
-            font-size: 0.75rem;
-            color: var(--muted);
+            font-family: var(--body);
+            font-size: 0.8rem;
+            color: var(--ink-soft);
             background: transparent;
-            border: 1px solid var(--line);
+            border: 0;
             border-radius: 4px;
-            padding: 0 0.85rem;
+            min-height: 40px;
+            padding: 0 0.6rem;
+            text-decoration: underline;
+            text-underline-offset: 3px;
             cursor: pointer;
             white-space: nowrap;
             transition: color 0.2s, border-color 0.2s;
           }
-          .mb-delete:hover { color: #9b2c2c; border-color: #9b2c2c; }
+          .mb-delete:hover { color: #9b2c2c; }
           .mb-danger {
             border: 1px solid #9b2c2c;
-            border-top: none;
-            border-radius: 0 0 4px 4px;
+            border-radius: 4px;
+            margin-bottom: 1rem;
             background: rgba(155,44,44,0.06);
             padding: 0.85rem 1.1rem;
-            font-family: 'Inter', sans-serif;
+            font-family: var(--body);
           }
           .mb-danger p { margin: 0 0 0.7rem; font-size: 0.85rem; line-height: 1.6; color: var(--ink-soft); }
           .mb-danger strong { color: #9b2c2c; }
           .mb-danger-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
           .mb-danger-go {
-            font-family: 'Inter', sans-serif; font-size: 0.78rem;
+            font-family: var(--body); font-size: 0.78rem;
             background: #9b2c2c; color: #fff; border: 1px solid #9b2c2c;
             border-radius: 4px; padding: 0.45rem 0.9rem; cursor: pointer;
           }
           .mb-danger-go:disabled { opacity: 0.6; cursor: default; }
           .mb-danger-cancel {
-            font-family: 'Inter', sans-serif; font-size: 0.78rem;
+            font-family: var(--body); font-size: 0.78rem;
             background: transparent; color: var(--ink-soft);
             border: 1px solid var(--line-strong);
             border-radius: 4px; padding: 0.45rem 0.9rem; cursor: pointer;
           }
           @media (max-width: 520px) {
-            .mb-item { flex-direction: column; align-items: flex-start; gap: 0.5rem; }
+            .mb-row { flex-wrap: wrap; }
+            .mb-item { flex: 1 1 100%; flex-direction: column; align-items: flex-start; gap: 0.5rem; }
+            .mb-row { padding-bottom: 0.6rem; gap: 0 1.2rem; }
+            .mb-item { padding-bottom: 0.4rem; }
+            .mb-remove, .mb-delete { padding: 0; }
+            .mb-remove.confirming { padding: 0 0.6rem; }
             .mb-meta { align-items: flex-start; }
             /* Tighter buttons + wrapping keeps the pager inside a narrow screen. */
             .mb-pager { gap: 0.3rem; }
@@ -431,7 +437,7 @@ export default function MyBattles({ onNavigate, onOpenBattle }) {
         {/* pageLoading guard: after removing the last row on a page the list is briefly
             empty while the corrected page is fetched -- that is not "no battles yet". */}
         {status === "ready" && battles.length === 0 && !pageLoading && (
-          <p className="mb-note">No saved battles yet - run one!</p>
+          <p className="mb-note">No saved battles yet. The ones you run while signed in will show up here.</p>
         )}
 
         {status === "ready" && battles.length > 0 && (
@@ -581,7 +587,7 @@ export default function MyBattles({ onNavigate, onOpenBattle }) {
 
         <div className="about-section about-footer-cta">
           <button className="fight-btn about-cta-btn" onClick={goBack}>
-            Enter the Arena
+            Start a battle
           </button>
         </div>
       </div>

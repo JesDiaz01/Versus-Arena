@@ -1,5 +1,5 @@
 // FAQ / Help page. Presentational only - reuses the same about-* shell that About.jsx
-// uses (its own minimal navbar, about-container, and the "Enter the Arena" CTA), routed
+// uses (its own minimal navbar, about-container, and the "Start a battle" button), routed
 // by page-state in App.jsx (setPage("faq")) and wrapped there with the shared Footer
 // like every other page. Discord + email are the same real handles used in Footer.jsx.
 //
@@ -59,8 +59,7 @@ export default function FAQ({ onNavigate }) {
       <NavBar onNavigate={onNavigate} active="faq" />
 
       <div className="about-container">
-        <div className="about-tag">Help</div>
-        <h1 className="about-title">Frequently Asked <span className="vs-word">Questions</span></h1>
+        <h1 className="about-title">Frequently Asked Questions</h1>
 
         <div className="faq-list">
           <FaqItem q="Why don't some character images load?" isOpen={!!openItems[0]} onToggle={() => toggle(0)}>
@@ -74,8 +73,9 @@ export default function FAQ({ onNavigate }) {
 
           <FaqItem q="How do I fix a missing or wrong image?" isOpen={!!openItems[1]} onToggle={() => toggle(1)}>
             <p className="faq-a">
-              Click <strong>Use My Own Image</strong> under the fighter and either paste
-              an image URL or upload your own picture. It works for any character and is
+              Click <strong>Picture</strong> on that fighter's side of the stage and either
+              paste an image link or upload your own picture. The same menu lets you move
+              and zoom it. It works for any character and is
               the reliable way to set exactly the art you want. An image you pick this
               way stays on your own device and is never uploaded to our servers, so it
               applies to your current visit only and you'll need to set it again if you
@@ -83,16 +83,16 @@ export default function FAQ({ onNavigate }) {
             </p>
           </FaqItem>
 
-          <FaqItem q="What does the Universe / Series field do?" isOpen={!!openItems[2]} onToggle={() => toggle(2)}>
+          <FaqItem q="What does the universe field do?" isOpen={!!openItems[2]} onToggle={() => toggle(2)}>
             <p className="faq-a">
               It does two things: it points us to the character's home wiki for better
               art, and it gives the judge extra context for the matchup. Filling it in
               improves image accuracy. Some very obscure characters still won't resolve
-              even with it, and that's what <strong>Use My Own Image</strong> is for.
+              even with it, and that's what the <strong>Picture</strong> button is for.
             </p>
           </FaqItem>
 
-          <FaqItem q="How do Custom Feats / Lore work?" isOpen={!!openItems[3]} onToggle={() => toggle(3)}>
+          <FaqItem q="How do custom feats work?" isOpen={!!openItems[3]} onToggle={() => toggle(3)}>
             <p className="faq-a">
               They're optional notes you add to a fighter: specific abilities, feats, or
               lore you want the judge to weigh. Anything you add is considered in the
@@ -102,8 +102,8 @@ export default function FAQ({ onNavigate }) {
 
           <FaqItem q="How does the judging work?" isOpen={!!openItems[4]} onToggle={() => toggle(4)}>
             <p className="faq-a">
-              Each fighter is weighed on their established feats plus any Custom Feats /
-              Lore you provide, and both sides are held to the same standard to reach a
+              Each fighter is weighed on their established feats plus any custom feats
+              you provide, and both sides are held to the same standard to reach a
               verdict. It's a feat-driven judgment meant to be fair and consistent: a
               well-reasoned take, not the final word.
             </p>
@@ -170,7 +170,7 @@ export default function FAQ({ onNavigate }) {
 
         <div className="about-section about-footer-cta">
           <button className="fight-btn about-cta-btn" onClick={() => onNavigate("home")}>
-            Enter the Arena
+            Start a battle
           </button>
         </div>
       </div>

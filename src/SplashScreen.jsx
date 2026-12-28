@@ -90,9 +90,15 @@ export default function SplashScreen({ onEnter }) {
         </div>
 
         {/* PRESS TO START */}
-        <div className={`press-start ${showPress ? "visible" : ""}`}>
+        {/* A real button, focused as it appears, so Enter or Space starts the site too. */}
+        <button
+          type="button"
+          ref={(el) => { if (el && showPress) el.focus(); }}
+          className={`press-start ${showPress ? "visible" : ""}`}
+          disabled={!showPress}
+        >
           Press to Start
-        </div>
+        </button>
 
       </div>
     </div>

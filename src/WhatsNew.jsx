@@ -1,10 +1,11 @@
 // src/WhatsNew.jsx
-// Dismissible "What's New" card shown in the home hero. It announces one update at a
+// Dismissible "What's new" note at the foot of the home page. It announces one update at a
 // time: to announce the next one, edit UPDATE and give it a NEW id, so visitors who
-// dismissed the previous card see the new one. Dismissal is remembered per id in
+// dismissed the previous note see the new one. Dismissal is remembered per id in
 // localStorage as a per-browser convenience only; if storage is blocked (private mode,
-// cleared site data) the card simply shows again.
+// cleared site data) the note simply shows again.
 import { useState } from "react";
+import { X } from "lucide-react";
 
 const UPDATE = {
   id: "2026-10-stronger-verdicts",
@@ -37,17 +38,12 @@ export default function WhatsNew() {
 
   return (
     <aside className="whats-new" aria-label="What's new">
-      <div className="whats-new-head">
-        <span className="whats-new-tag">What's New</span>
-        <span className="whats-new-date">{UPDATE.date}</span>
+      <div>
+        <h2>{UPDATE.title}</h2>
+        <span>{UPDATE.date}</span>
       </div>
-      <h2 className="whats-new-title">{UPDATE.title}</h2>
-      <p className="whats-new-body">{UPDATE.body}</p>
-      <button type="button" className="whats-new-close" onClick={dismiss} aria-label="Dismiss what's new">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-          <path d="M6 6l12 12M18 6L6 18" />
-        </svg>
-      </button>
+      <p>{UPDATE.body}</p>
+      <button type="button" onClick={dismiss} aria-label="Dismiss what's new"><X size={18} aria-hidden="true" /></button>
     </aside>
   );
 }

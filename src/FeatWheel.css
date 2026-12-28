@@ -7,7 +7,7 @@
 }
 
 .fw-title {
-  font-family: 'Cinzel', serif;
+  font-family: var(--display);
   font-size: 0.8rem;
   font-weight: 700;
   letter-spacing: 0.18em;
