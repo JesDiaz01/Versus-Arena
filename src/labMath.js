@@ -58,33 +58,35 @@ export function fmtNumber(n) {
   return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
 }
 
-export function fmtJoules(j) {
-  if (j < 1e3) return `${fmtNumber(j)} J`;
-  if (j < 1e6) return `${(j / 1e3).toFixed(2)} kJ`;
-  if (j < 1e9) return `${(j / 1e6).toFixed(2)} MJ`;
-  if (j < 1e12) return `${(j / 1e9).toFixed(2)} GJ`;
-  return `${j.toExponential(2)} J`;
+// The first [unit, worth, limit] that holds `n`, going by the rounded number: 999,999 J has to
+// read "1.00 MJ", never "1000.00 kJ". Undefined once `n` outgrows the last one.
+function unitFor(n, units, places = 2) {
+  return units.find(([, worth, limit = 1e3]) => Number((n / worth).toFixed(places)) < limit);
 }
+
+// An amount in the unit that suits its size, or in powers of ten of the first unit when it is
+// too big for all of them.
+function inUnits(n, units) {
+  const [unit, worth] = unitFor(n, units) || [];
+  if (!unit) return `${n.toExponential(2)} ${units[0][0]}`;
+  return `${worth === 1 ? fmtNumber(n) : (n / worth).toFixed(2)} ${unit}`;
+}
+
+export const fmtJoules = (j) => inUnits(j, [["J", 1], ["kJ", 1e3], ["MJ", 1e6], ["GJ", 1e9]]);
+export const fmtMass = (kg) => inUnits(kg, [["kg", 1], ["tons", 1e3], ["kilotons", 1e6]]);
 
 export function fmtLength(m) {
-  if (m >= 1e3) return `${fmtNumber(m / 1e3)} km`;
-  if (m >= 1) return `${fmtNumber(m)} m`;
-  if (m >= 0.01) return `${fmtNumber(m * 100)} cm`;
-  return `${fmtNumber(m * 1e3)} mm`;
+  const [unit, worth] = unitFor(m, [["mm", 1e-3, 10], ["cm", 1e-2, 100], ["m", 1], ["km", 1e3, Infinity]]);
+  return `${fmtNumber(m / worth)} ${unit}`;
 }
 
-export function fmtMass(kg) {
-  if (kg < 1e3) return `${fmtNumber(kg)} kg`;
-  if (kg < 1e6) return `${(kg / 1e3).toFixed(2)} tons`;
-  if (kg < 1e9) return `${(kg / 1e6).toFixed(2)} kilotons`;
-  return `${kg.toExponential(2)} kg`;
-}
-
+// Minutes and hours only when they come out whole: "90 seconds" says more than "1.5 minutes".
 export function fmtTime(s) {
-  if (s < 1e-6) return `${fmtNumber(s * 1e9)} nanoseconds`;
-  if (s < 1e-3) return `${fmtNumber(s * 1e6)} microseconds`;
-  if (s < 1) return `${fmtNumber(s * 1e3)} milliseconds`;
-  return `${fmtNumber(s)} seconds`;
+  const isWhole = (worth) => s < 1e9 && s % worth === 0;
+  const whole = isWhole(3600) ? ["hour", 3600] : isWhole(60) ? ["minute", 60] : ["second", 1];
+  const [unit, worth] = unitFor(s, [["nanosecond", 1e-9], ["microsecond", 1e-6], ["millisecond", 1e-3]]) || whole;
+  const shown = fmtNumber(s / worth);
+  return `${shown} ${unit}${shown === "1" ? "" : "s"}`;
 }
 
 // The label of the first row whose limit `n` is under.
@@ -105,9 +107,8 @@ export function compareEnergy(joules) {
     ], joules);
   }
   const tons = joules / ENERGY["tons TNT"];
-  if (tons >= 1e12) return "";
-  const [size, unit] = [[1e9, "gigatons"], [1e6, "megatons"], [1e3, "kilotons"], [1, "tons"], [1e-3, "kg"]].find(([s]) => tons >= s);
-  return `about ${(tons / size).toFixed(1)} ${unit} of TNT`;
+  const [unit, size] = unitFor(tons, [["kg", 1e-3], ["tons", 1], ["kilotons", 1e3], ["megatons", 1e6], ["gigatons", 1e9]], 1) || [];
+  return unit ? `about ${(tons / size).toFixed(1)} ${unit} of TNT` : "";
 }
 
 export function compareMass(kg) {

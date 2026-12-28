@@ -6,6 +6,7 @@ import { FEAT_MAX_COUNT, FEAT_MAX_LENGTH, withDraft } from "./arenaSetup";
 
 export default function FeatEditor({ slot, fighter, onChange }) {
   const { feats, draft } = fighter;
+  const name = fighter.name.trim();
   const id = `fighter-${slot}-feat`;
   const full = feats.length >= FEAT_MAX_COUNT;
   const blocked = checkClientBlocked(draft);
@@ -14,7 +15,7 @@ export default function FeatEditor({ slot, fighter, onChange }) {
   return (
     <div className="feats">
       <label className="field-label" htmlFor={id}>
-        Feats for {fighter.name.trim() || (slot === 1 ? "fighter one" : "fighter two")} <span>optional</span>
+        <b title={name || undefined}>Feats for {name || (slot === 1 ? "fighter one" : "fighter two")}</b> <span>optional</span>
       </label>
       <div className="feat-entry">
         <input

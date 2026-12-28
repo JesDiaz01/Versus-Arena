@@ -1,7 +1,7 @@
 // src/BattleArena.jsx
 // The arena: set up a fight on the split stage, have it judged, read the verdict. Everything
-// the visitor enters lives in App (see arenaSetup.js) so it survives moving between pages;
-// the verdict and the request in flight live here and clear when the page is left.
+// the visitor enters lives in App (see arenaSetup.js), and so does the verdict, so both
+// survive moving between pages. Only the request in flight lives here; leaving drops it.
 import { useEffect, useRef, useState } from "react";
 import { checkClientBlocked } from "./clientBlocklist";
 import { useAuth } from "./AuthContext";
@@ -28,6 +28,9 @@ const SLOW_AFTER_MS = 40000;
 function FighterEntry({ slot, fighter, picture, failedImage, nameMissing, onChange }) {
   const which = slot === 1 ? "one" : "two";
   const { name, universe, image, adjust } = fighter;
+  // A new name brings a new automatic picture, which starts unmoved. The visitor's own
+  // picture stays, so its position does too.
+  const rename = (patch) => onChange(image ? patch : { ...patch, adjust: DEFAULT_ADJUST });
   const pictureFailed = Boolean(picture.imageUrl) && picture.imageUrl === failedImage;
   let note = null;
   if (nameMissing) note = `Name fighter ${which} to start the battle.`;
@@ -55,7 +58,7 @@ function FighterEntry({ slot, fighter, picture, failedImage, nameMissing, onChan
         aria-invalid={nameMissing || undefined}
         aria-describedby={`fighter-${slot}-note`}
         value={name}
-        onChange={(e) => onChange({ name: e.target.value, adjust: DEFAULT_ADJUST })}
+        onChange={(e) => rename({ name: e.target.value })}
         maxLength={NAME_LIMIT}
         autoComplete="off"
         spellCheck={false}
@@ -67,7 +70,7 @@ function FighterEntry({ slot, fighter, picture, failedImage, nameMissing, onChan
         aria-label={`Fighter ${which} universe or series`}
         placeholder="Universe or series"
         value={universe}
-        onChange={(e) => onChange({ universe: e.target.value, adjust: DEFAULT_ADJUST })}
+        onChange={(e) => rename({ universe: e.target.value })}
         maxLength={NAME_LIMIT}
         autoComplete="off"
         spellCheck={false}
@@ -94,22 +97,22 @@ function Judging({ names, onCancel }) {
   );
 }
 
-export default function BattleArena({ setup, onSetup }) {
+// fight: the verdict on screen, or null: { result, fighters, settings, preset }, frozen as it
+// was fought.
+export default function BattleArena({ setup, onSetup, fight, onFight }) {
   // May be null. Only attaches the access token so a signed-in battle saves to history.
   const { session } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   // True after Simulate was pressed with a name missing: each empty side then says so.
   const [namesAsked, setNamesAsked] = useState(false);
-  // The verdict on screen: { result, fighters, settings, preset }, frozen as it was fought.
-  const [fight, setFight] = useState(null);
   // The battle request in flight, so cancelling drops THAT request and nothing else. (The
   // server still finishes judging it; this is a UI escape, not a refund.)
   const requestRef = useRef(null);
   const topRef = useRef(null);
   const headingRef = useRef(null);
   const errorRef = useRef(null);
-  const hadFight = useRef(false);
+  const shownFight = useRef(fight);
   // The last picture that failed to load on each side.
   const [failedImages, setFailedImages] = useState([null, null]);
 
@@ -121,12 +124,17 @@ export default function BattleArena({ setup, onSetup }) {
 
   // A verdict opens at its headline: bring the stage into view if it has been scrolled
   // away, and move keyboard and screen-reader focus to the result. Leaving one goes back to
-  // the stage too, because its buttons sit at the end of the text, far below the setup.
+  // the stage too, because its buttons sit at the end of the text, far below the setup. One
+  // that was already here when the visitor came back to the page moves nothing.
   useEffect(() => {
-    if (fight || hadFight.current) showStage();
+    if (fight === shownFight.current) return;
+    shownFight.current = fight;
+    showStage();
     if (fight) headingRef.current?.focus({ preventScroll: true });
-    hadFight.current = Boolean(fight);
   }, [fight]);
+
+  // Otherwise a battle left behind would put its verdict over whatever the visitor does next.
+  useEffect(() => () => requestRef.current?.abort(), []);
 
   // Judging starts by scrolling up to the stage, so on a phone a failure would otherwise be
   // reported somewhere below the screen.
@@ -185,7 +193,7 @@ export default function BattleArena({ setup, onSetup }) {
       });
       const data = await res.json().catch(() => null);
       if (request.signal.aborted) return;
-      if (res.ok && data) setFight({ result: data, fighters, settings });
+      if (res.ok && data) onFight({ result: data, fighters, settings });
       // Some errors are a short code plus a sentence written for the visitor.
       else setError((data && (data.message || data.error)) || "Something went wrong. Try again in a moment.");
     } catch {
@@ -203,7 +211,7 @@ export default function BattleArena({ setup, onSetup }) {
   function openPreset(preset) {
     setError("");
     setNamesAsked(false);
-    setFight({ result: preset.verdict, fighters: preset.fighters, preset: true });
+    onFight({ result: preset.verdict, fighters: preset.fighters, preset: true });
   }
 
   // Back to the setup screen. A normal fight is still filled in; a preset's fighters replace
@@ -213,12 +221,12 @@ export default function BattleArena({ setup, onSetup }) {
       const fighters = fight.fighters.map(({ name, universe }) => ({ ...EMPTY_FIGHTER, name, universe }));
       onSetup((s) => ({ ...s, fighters }));
     }
-    setFight(null);
+    onFight(null);
   }
 
   function newBattle() {
     onSetup(EMPTY_SETUP);
-    setFight(null);
+    onFight(null);
   }
 
   const fighters = fight ? fight.fighters : setup.fighters;
@@ -294,7 +302,7 @@ export default function BattleArena({ setup, onSetup }) {
                 {fight.preset ? "Set up this fight" : "Edit and rerun"}
               </button>
               {fight.preset ? (
-                <button type="button" className="link-btn" onClick={() => setFight(null)}>
+                <button type="button" className="link-btn" onClick={() => onFight(null)}>
                   Close
                 </button>
               ) : (

@@ -76,9 +76,9 @@ export const SETTINGS = [
     key: "depth",
     label: "Depth",
     options: [
-      { value: "Quick Verdict", note: "Two paragraphs" },
-      { value: "Detailed Analysis", note: "Three or four paragraphs" },
-      { value: "Deep Dive", note: "Five paragraphs" },
+      { value: "Quick Verdict", note: "Two paragraphs and a short fight scene" },
+      { value: "Detailed Analysis", note: "Three or four paragraphs and a short fight scene" },
+      { value: "Deep Dive", note: "Five paragraphs and a short fight scene" },
     ],
   },
 ];

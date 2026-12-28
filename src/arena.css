@@ -149,7 +149,10 @@
 @keyframes seamGlow { to { filter: brightness(1.35); } }
 
 /* === SETTING UP === */
-.arena-feats { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem 2.5rem; padding-top: 1.1rem; }
+.arena-feats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem 2.5rem; padding-top: 1.1rem; }
+/* A long name is cut short with dots, so it can't push one feat box below the other. */
+.feats .field-label { display: flex; }
+.feats .field-label b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: inherit; }
 .feat-entry { display: flex; border-radius: var(--radius); }
 .feat-entry:has(input:focus-visible) { outline: 2px solid var(--gold); outline-offset: 2px; }
 .feat-entry input:focus-visible { outline: none; }
@@ -246,8 +249,14 @@
 /* === THE VERDICT === */
 .verdict { padding-top: 1.8rem; animation: verdictIn 0.5s ease-out 0.25s backwards; }
 @keyframes verdictIn { from { opacity: 0; transform: translateY(12px); } }
-.verdict-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding-bottom: 1.1rem; border-bottom: 1px solid var(--line-strong); }
-.verdict-head h2 { font-weight: 900; font-size: clamp(1.7rem, 3.6vw, 2.5rem); overflow-wrap: anywhere; }
+.verdict-head { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding-bottom: 1.1rem; border-bottom: 1px solid var(--line-strong); }
+/* Shrinks until the longest word fits on one line (a bold capital is about 0.8em wide). Only a
+   word too long for that at 1rem still breaks. */
+.verdict-head h2 {
+  font-weight: 900;
+  font-size: clamp(1rem, 100cqi / (var(--longest-word) * 0.8), clamp(1.7rem, 3.6vw, 2.5rem));
+  overflow-wrap: anywhere;
+}
 .verdict-diff { padding: 0.2rem 0.7rem; font-size: 0.9rem; font-weight: 700; background: var(--gold-bright); color: var(--ink); transform: skewX(-13deg); }
 .verdict-approved { display: flex; flex-wrap: wrap; align-items: center; gap: 0.1rem 0.45rem; margin-left: auto; font-size: 0.86rem; color: var(--ink-soft); }
 .verdict-approved strong { color: var(--ink); }
@@ -345,7 +354,7 @@
   .stage-score, .winner .stage-score { font-size: 2.7rem; }
   .loser .stage-score { font-size: 1.9rem; }
 
-  .arena-feats { grid-template-columns: 1fr; }
+  .arena-feats { grid-template-columns: minmax(0, 1fr); }
   .setting-trigger { padding: 0 0.45rem 0 0.7rem; }
   .featured li { --lean: 0.6rem; }
   .featured-card { height: 172px; }

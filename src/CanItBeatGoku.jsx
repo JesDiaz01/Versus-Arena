@@ -121,6 +121,14 @@ export default function CanItBeatGoku({ onBackToArena }) {
     if (outcomeData && headlineRef.current) headlineRef.current.focus({ preventScroll: true });
   }, [outcomeData]);
 
+  // The button that starts a new run goes away with the screen it was on. The focus goes to the
+  // next thing to press, Spin or the first bracket, not back to the top of the page.
+  var playRef = useRef(null);
+  useEffect(function() {
+    if (runId === 0 || document.activeElement !== document.body) return;
+    playRef.current.querySelector(".fw-hub, .cbg-bracket-card").focus({ preventScroll: true });
+  }, [runId]);
+
   // Advance to the next feat (or, from the last feat, reveal the verdict).
   // The next wheel mounts with autoSpin, so this single action both advances
   // and spins it.
@@ -201,7 +209,7 @@ export default function CanItBeatGoku({ onBackToArena }) {
         )}
       </div>
 
-      <div className={"cbg-container" + (showBracketSelect ? " cbg-container--center" : "")}>
+      <div ref={playRef} className={"cbg-container" + (showBracketSelect ? " cbg-container--center" : "")}>
         <header className="cbg-header">
           <h1 className="cbg-title">{arcade ? "Arcade ladder" : "Can it beat Goku?"}</h1>
           {arcade ? (

@@ -68,6 +68,8 @@ export default function App() {
   // What the visitor has entered for the next battle. It lives here, not in BattleArena, so
   // it survives in-site navigation: BattleArena unmounts on every page change, App never does.
   const [setup, setSetup] = useState(EMPTY_SETUP);
+  // The verdict on screen in the arena, kept here for the same reason.
+  const [fight, setFight] = useState(null);
 
   // What is on screen. `page` alone can't say: an open battle and the Goku mode are both
   // drawn while it reads "home".
@@ -188,6 +190,7 @@ export default function App() {
   // Load a saved battle's fighters, feats and settings into the arena and go there.
   function editSharedBattle(data) {
     setSetup(setupFromBattle(data));
+    setFight(null);
     navigate("home");
   }
 
@@ -402,7 +405,7 @@ export default function App() {
           <h1>Who would win?</h1>
           <p>Pick any two characters and an AI judge argues out who wins.</p>
         </header>
-        <BattleArena setup={setup} onSetup={setSetup} />
+        <BattleArena setup={setup} onSetup={setSetup} fight={fight} onFight={setFight} />
         <WhatsNew />
       </main>
 

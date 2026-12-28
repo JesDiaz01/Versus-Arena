@@ -87,7 +87,10 @@ function KineticEnergyCalc() {
       {joules && (
         <div className="calc-result">
           <div className="calc-result-main">{fmtJoules(joules)}</div>
-          <div className="calc-result-sub">{[classifyTier(joules), compareEnergy(joules)].filter(Boolean).join(", ")}</div>
+          <div className="calc-result-sub">
+            {[classifyTier(joules), compareEnergy(joules)].filter(Boolean).join(", ")}
+            {ms >= SPEED["× light speed"] && <><br />{compareSpeed(ms)}</>}
+          </div>
           <div className="calc-disclaimer">
             Raw kinetic energy only. Real destructive capacity also depends on durability,
             delivery, and area of effect; energy alone isn't a confirmed feat.

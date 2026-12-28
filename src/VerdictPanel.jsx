@@ -20,6 +20,8 @@ function SideList({ title, items }) {
 // settings: the fight's settings, when known.
 export default function VerdictPanel({ result, names, feats = [], settings = [], headingRef, actions, children }) {
   const isDraw = result.winner === "Draw";
+  const headline = isDraw ? "It's a draw" : `${result.winner || "Nobody"} wins`;
+  const longestWord = Math.max(...headline.split(/\s+/).map((word) => word.length));
   const diffLabel = verdictDiffLabel(result);
   const paragraphs = (result.analysis || "").split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
   const list = (value) => (Array.isArray(value) ? value : []);
@@ -27,7 +29,7 @@ export default function VerdictPanel({ result, names, feats = [], settings = [],
   return (
     <article className="verdict">
       <header className="verdict-head">
-        <h2 ref={headingRef} tabIndex={-1}>{isDraw ? "It's a draw" : `${result.winner || "Nobody"} wins`}</h2>
+        <h2 ref={headingRef} tabIndex={-1} style={{ "--longest-word": longestWord }}>{headline}</h2>
         {diffLabel && <span className="verdict-diff">{diffLabel}</span>}
         {result.authored && (
           <span className="verdict-approved">
