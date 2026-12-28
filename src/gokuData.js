@@ -177,9 +177,72 @@ export const RANGE_TIERS = [
   { name: "Boundless",                  desc: "Reach with no limit of any kind." }
 ];
 
-// Durability intentionally mirrors Strength: same shared array, same
-// descriptions, so the two ladders can never drift apart.
-export const DURABILITY_TIERS = STRENGTH_TIERS;
+// What a fighter of each tier can survive, keyed by the STRENGTH_TIERS name.
+const DURABILITY_DESCS = {
+  "Low Hypoverse level":           "Can survive the faintest lower-dimensional attacks.",
+  "Hypoverse level":               "Can survive attacks bound to lower-dimensional space.",
+  "High Hypoverse level":          "Can survive the peak of lower-dimensional power.",
+  "Below Average Human level":     "Hurt more easily than an ordinary person.",
+  "Human level":                   "An ordinary person's toughness.",
+  "Athlete level":                 "A trained athlete's toughness.",
+  "Street level":                  "Can take a beating from several people at once.",
+  "Wall level":                    "Can survive a hit that breaks through a wall.",
+  "Small Building level":          "Can survive the destruction of a small house.",
+  "Building level":                "Can survive the destruction of a building.",
+  "Large Building level":          "Can survive the destruction of a skyscraper.",
+  "City Block level":              "Can survive the destruction of a city block.",
+  "Multi-City Block level":        "Can survive the destruction of several city blocks.",
+  "Small Town level":              "Can survive the destruction of a small town.",
+  "Town level":                    "Can survive the destruction of a town.",
+  "Large Town level":              "Can survive the destruction of a large town.",
+  "Small City level":              "Can survive the destruction of a small city.",
+  "City level":                    "Can survive the destruction of a city.",
+  "Mountain level":                "Can survive the destruction of a mountain.",
+  "Large Mountain level":          "Can survive the destruction of a huge mountain.",
+  "Island level":                  "Can survive the destruction of an island.",
+  "Large Island level":            "Can survive the destruction of a large island.",
+  "Small Country level":           "Can survive the destruction of a small country.",
+  "Country level":                 "Can survive the destruction of a country.",
+  "Large Country level":           "Can survive the destruction of a large country.",
+  "Continent level":               "Can survive the destruction of a continent.",
+  "Multi-Continent level":         "Can survive the destruction of multiple continents.",
+  "Moon level":                    "Can survive the destruction of a moon.",
+  "Small Planet level":            "Can survive the destruction of a small planet.",
+  "Planet level":                  "Can survive the destruction of a planet.",
+  "Large Planet level":            "Can survive the destruction of a giant planet.",
+  "Brown Dwarf level":             "Can survive the destruction of a brown dwarf.",
+  "Small Star level":              "Can survive the destruction of a small star.",
+  "Star level":                    "Can survive the destruction of a star.",
+  "Large Star level":              "Can survive the destruction of a giant star.",
+  "Solar System level":            "Can survive the destruction of a solar system.",
+  "Multi-Solar System level":      "Can survive the destruction of multiple star systems.",
+  "Galaxy level":                  "Can survive the destruction of a galaxy.",
+  "Multi-Galaxy level":            "Can survive the destruction of multiple galaxies.",
+  "Universe level":                "Can survive the destruction of a universe.",
+  "High Universe level":           "Can survive the destruction of a universe of infinite size.",
+  "Universe level+":               "Can survive the destruction of a universe across all of space and time.",
+  "Low Multiverse level":          "Can survive attacks that affect up to a thousand universes.",
+  "Multiverse level":              "Can survive attacks that affect thousands of universes.",
+  "Multiverse level+":             "Can survive attacks that affect infinitely many universes.",
+  "Low Complex Multiverse level":  "Can survive attacks across 5 to 6 spatial dimensions.",
+  "Complex Multiverse level":      "Can survive attacks across 7 to 11 dimensions.",
+  "High Complex Multiverse level": "Can survive attacks across 12 or more dimensions.",
+  "Hyperverse level":              "Can survive attacks beyond any finite number of dimensions.",
+  "High Hyperverse level":         "Can survive attacks that span infinitely many dimensions at once.",
+  "Low Outerverse level":          "Can survive attacks from beyond the concept of dimensions.",
+  "Outerverse level":              "Can survive attacks from above all dimensional space.",
+  "Outerverse level+":             "Can survive attacks from countless steps above the dimensionless.",
+  "High Outerverse level":         "Can survive attacks from the top of the beyond-dimensional hierarchy.",
+  "Inapplicable":                  "So far beyond measure that harm no longer applies."
+};
+
+// Durability takes its tier names and order from Strength, so the two ladders can never
+// drift apart. Only the descriptions differ. A tier with no description fails on page load.
+export const DURABILITY_TIERS = STRENGTH_TIERS.map(function(tier) {
+  var desc = DURABILITY_DESCS[tier.name];
+  if (!desc) throw new Error("DURABILITY_DESCS: missing \"" + tier.name + "\"");
+  return { name: tier.name, desc: desc };
+});
 
 export const CATEGORIES = [
   { key: "strength",   title: "Strength",       blurb: "How much raw power the fighter hits with.",      items: STRENGTH_TIERS   },

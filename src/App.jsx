@@ -39,6 +39,9 @@ export default function App() {
   // ?b= link, so closing it can return the user to their history instead of the arena.
   const [sharedFromHistory, setSharedFromHistory] = useState(false);
   const [showGoku, setShowGoku] = useState(false);
+  // Counts "Sign Up Free" presses, so pressing it while already on the account page still
+  // brings up the Sign Up tab.
+  const [signupPresses, setSignupPresses] = useState(0);
 
   // Battle INPUT state lives here (not in BattleArena) so it survives in-site
   // navigation: App never unmounts, but BattleArena does when you switch pages,
@@ -167,6 +170,7 @@ export default function App() {
   // NavBar, so a page needs one prop instead of a handler per link. "goku" is the
   // only target with an address of its own (?goku=1).
   function navigate(target) {
+    if (target === "signup") setSignupPresses((n) => n + 1);
     if (target !== (showGoku ? "goku" : page)) {
       window.history.pushState({ page: target }, "", target === "goku" ? "?goku=1" : window.location.pathname);
     }
@@ -201,7 +205,7 @@ export default function App() {
   useEffect(() => {
     if (recovery || linkError) {
       setEntered(true);
-      setPage("signup");
+      setPage("account");
     }
   }, [recovery, linkError]);
 
@@ -312,7 +316,8 @@ export default function App() {
   // (usually home). Force the accounts page so the "set a new password" form is
   // actually visible -- otherwise the link appears to do nothing. Takes priority
   // over every other route, and clears itself once the password is saved.
-  if (page === "signup" || recovery || linkError) {
+  // "signup" and "account" are the same page; only "signup" opens on the Sign Up tab.
+  if (page === "signup" || page === "account" || recovery || linkError) {
     return (
       <>
         <ComingSoon
@@ -324,9 +329,13 @@ export default function App() {
             ? <>Your <span className="vs-word">Account</span></>
             : <>Join the <span className="vs-word">Arena</span></>}
           onNavigate={navigate}
-          active="signup"
+          active={user ? "account" : "signup"}
         >
-          <AuthPanel onViewBattles={() => navigate("mybattles")} />
+          <AuthPanel
+            key={page + signupPresses}
+            initialMode={page === "signup" ? "signup" : "signin"}
+            onViewBattles={() => navigate("mybattles")}
+          />
         </ComingSoon>
         <Footer
           onHome={() => navigate("home")}

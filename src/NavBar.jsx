@@ -53,7 +53,7 @@ export default function NavBar({ onNavigate, active }) {
           {link("goku", "vs Goku?", "nav-goku")}
           {user && link("mybattles", "My Battles", "nav-nowrap")}
           {/* Signed out -> acquisition CTA. Signed in -> the account page. */}
-          {link("signup", user ? "Account" : "Sign Up Free", "nav-cta nav-nowrap")}
+          {user ? link("account", "Account", "nav-cta nav-nowrap") : link("signup", "Sign Up Free", "nav-cta nav-nowrap")}
         </ul>
       </div>
     </nav>

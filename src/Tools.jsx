@@ -4,20 +4,31 @@ import NavBar from "./NavBar";
 /* ============================================================
    SHARED HELPERS
    ============================================================ */
+// The energy scale, weakest first. A tier starts at `min` joules and runs up to the next one.
+// The calculators and the reference table both read it, so they can't disagree.
+const ENERGY_TIERS = [
+  { tier: "Wall level", min: 1e3, example: "Shattering concrete, breaking through a wall" },
+  { tier: "Building level", min: 1e6, example: "Destroying a house or small building" },
+  { tier: "City Block level", min: 1e9, example: "Leveling a city block" },
+  { tier: "City level", min: 1e12, example: "Destroying a large city" },
+  { tier: "Island level", min: 1e16, example: "Sinking or destroying an island" },
+  { tier: "Country level", min: 1e20, example: "Devastating a whole country" },
+  { tier: "Continent level", min: 1e24, example: "Wrecking a continent" },
+  { tier: "Moon level", min: 1e28, example: "Destroying a moon" },
+  { tier: "Planet level", min: 1e32, example: "Destroying an Earth-sized planet" },
+  { tier: "Star level", min: 1e44, example: "Blowing up a sun" },
+  { tier: "Solar System level or beyond", min: 1e48, example: "Destroying an entire star system" },
+];
+
 function classifyTier(j) {
   if (j == null || isNaN(j)) return "";
-  if (j < 1e3) return "Below Wall level";
-  if (j < 1e6) return "Wall level";
-  if (j < 1e9) return "Building level";
-  if (j < 1e12) return "City Block level";
-  if (j < 1e16) return "City level";
-  if (j < 1e20) return "Island level";
-  if (j < 1e24) return "Country level";
-  if (j < 1e28) return "Continent level";
-  if (j < 1e32) return "Moon level";
-  if (j < 1e44) return "Planet level";
-  if (j < 1e48) return "Star level";
-  return "Solar System level or beyond";
+  const reached = ENERGY_TIERS.filter((t) => j >= t.min);
+  return reached.length ? reached[reached.length - 1].tier : "Below Wall level";
+}
+
+// 1e28 -> "10²⁸"
+function powerOfTen(n) {
+  return "10" + String(Math.round(Math.log10(n))).replace(/\d/g, (d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d]);
 }
 
 function fmtJoulesShared(j) {
@@ -484,21 +495,6 @@ function Durability() {
   }
 
   const joules = toJoules(val, unit);
-  function tierOf(j) {
-    if (j == null) return "";
-    if (j < 1e3) return "Below Wall level";
-    if (j < 1e6) return "Wall level";
-    if (j < 1e9) return "Building level";
-    if (j < 1e12) return "City Block level";
-    if (j < 1e16) return "City level";
-    if (j < 1e20) return "Island level";
-    if (j < 1e24) return "Country level";
-    if (j < 1e28) return "Continent level";
-    if (j < 1e32) return "Moon level";
-    if (j < 1e44) return "Planet level";
-    if (j < 1e48) return "Star level";
-    return "Solar System level or beyond";
-  }
   function fmtJ(j) {
     if (j == null) return "—";
     if (j < 1000) return `${j.toFixed(1)} J`;
@@ -508,7 +504,7 @@ function Durability() {
     return `${j.toExponential(2)} J`;
   }
 
-  const tier = joules != null ? tierOf(joules) : "";
+  const tier = joules != null ? classifyTier(joules) : "";
   const featText = joules != null
     ? `Survived/tanked an attack of ${fmtJ(joules)}: a durability feat at ${tier}. (Assumes the character took the hit and kept fighting; survival of the full energy is what's being scaled.)`
     : "";
@@ -1068,20 +1064,6 @@ function ImageFeatScaler() {
 /* ============================================================
    ENERGY TIER REFERENCE CHART
    ============================================================ */
-const ENERGY_TIERS = [
-  { tier: "Wall level", range: "10³ – 10⁵ J", example: "Shattering concrete, breaking through a wall" },
-  { tier: "Building level", range: "10⁶ – 10⁸ J", example: "Destroying a house or small building" },
-  { tier: "City block level", range: "10⁹ – 10¹¹ J", example: "Leveling a city block" },
-  { tier: "City level", range: "10¹² – 10¹⁵ J", example: "Destroying a large city" },
-  { tier: "Island level", range: "10¹⁶ – 10¹⁹ J", example: "Sinking or destroying an island" },
-  { tier: "Country level", range: "10²⁰ – 10²³ J", example: "Devastating a whole country" },
-  { tier: "Continent level", range: "10²⁴ – 10²⁷ J", example: "Wrecking a continent" },
-  { tier: "Moon level", range: "10²⁸ – 10²⁹ J", example: "Destroying a moon" },
-  { tier: "Planet level", range: "10³² J+", example: "Destroying an Earth-sized planet" },
-  { tier: "Star level", range: "10⁴⁴ J+", example: "Blowing up a sun" },
-  { tier: "Solar System level", range: "10⁴⁸ J+", example: "Destroying an entire star system" },
-];
-
 function EnergyTierChart() {
   return (
     <div className="calc-card calc-card-wide">
@@ -1097,9 +1079,11 @@ function EnergyTierChart() {
           <span>Example Feat</span>
         </div>
         {ENERGY_TIERS.map((t, i) => (
-          <div key={i} className="tier-row">
+          <div key={t.tier} className="tier-row">
             <span className="tier-name">{t.tier}</span>
-            <span className="tier-range">{t.range}</span>
+            <span className="tier-range">
+              {powerOfTen(t.min)} {ENERGY_TIERS[i + 1] ? `to ${powerOfTen(ENERGY_TIERS[i + 1].min)} J` : "J and up"}
+            </span>
             <span className="tier-example">{t.example}</span>
           </div>
         ))}

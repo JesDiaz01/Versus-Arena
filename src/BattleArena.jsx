@@ -571,6 +571,10 @@ export default function BattleArena({
   // instead of live f1/f2/img1/img2 so editing an input after a verdict cannot flip it.
   const [battleSnapshot, setBattleSnapshot] = useState(null);
   const [error, setError] = useState("");
+  // True after Simulate was pressed with a name missing: each empty side then says so.
+  const [namesAsked, setNamesAsked] = useState(false);
+  const nameMissing1 = namesAsked && !f1.trim();
+  const nameMissing2 = namesAsked && !f2.trim();
   const [copied, setCopied] = useState(false);
   // Toggle for the "POWERSCALER APPROVED" badge tooltip (hover on desktop, tap on mobile).
   const [showAuthoredInfo, setShowAuthoredInfo] = useState(false);
@@ -684,7 +688,14 @@ export default function BattleArena({
     // verdict is compared against are exactly the names the server judged.
     const name1 = f1.trim();
     const name2 = f2.trim();
-    if (!name1 || !name2) { setError("Please enter both fighter names."); return; }
+    setNamesAsked(!name1 || !name2);
+    if (!name1 || !name2) {
+      setError("");
+      const empty = document.getElementById(name1 ? "fighter-2-name" : "fighter-1-name");
+      empty.focus({ preventScroll: true });
+      empty.scrollIntoView({ block: "center" }); // clear of the sticky menu
+      return;
+    }
     // Early-catch an obvious slur so it never round-trips. The server filter in
     // api/battle.js stays as the authoritative backstop.
     if ([f1, f2, u1, u2, draft1, draft2].some(checkClientBlocked)) {
@@ -780,7 +791,7 @@ export default function BattleArena({
     setOverride1(null); setOverride2(null);
     setClaims1([]); setClaims2([]);
     setDraft1(""); setDraft2("");
-    setResult(null); setError(""); setCopied(false);
+    setResult(null); setError(""); setNamesAsked(false); setCopied(false);
     if (window.location.search) {
       window.history.replaceState(window.history.state, "", window.location.pathname);
     }
@@ -790,7 +801,7 @@ export default function BattleArena({
   // result + battleSnapshot, so no fetch and no loading state are needed (and the dim/
   // clash overlay + body-scroll-lock, both gated on `loading`, stay off).
   function loadPreset(preset) {
-    setError("");
+    setError(""); setNamesAsked(false);
     scrollOnResultRef.current = true; // preset taps scroll the verdict into view (battles do not)
     setBattleSnapshot(preset.snapshot);
     setResult(preset.verdict);
@@ -972,7 +983,8 @@ export default function BattleArena({
             <div className="fighter-label">Fighter One</div>
             {renderAvatar(1)}
             <ImageOverride onSet={setOverride1} hasOverride={!!override1} onClear={() => setOverride1(null)} />
-            <input className="fighter-name-input" id="fighter-1-name" name="fighter1Name" aria-label="Fighter one name" value={f1} onChange={e => setF1(e.target.value)} maxLength={NAME_LIMIT} placeholder="Enter character name" />
+            <input className="fighter-name-input" id="fighter-1-name" name="fighter1Name" aria-label="Fighter one name" aria-invalid={nameMissing1 || undefined} aria-describedby={nameMissing1 ? "fighter-1-missing" : undefined} value={f1} onChange={e => setF1(e.target.value)} maxLength={NAME_LIMIT} placeholder="Enter character name" />
+            {nameMissing1 && <p className="name-missing" id="fighter-1-missing" role="alert">Name fighter one to start the battle.</p>}
             {f1Blocked && <p style={MUTED_NOTE_STYLE}>{BLOCKED_WORDING_NOTE}</p>}
             <UniverseHint />
             <input className="universe-input" id="fighter-1-universe" name="fighter1Universe" aria-label="Fighter one universe or series" value={u1} onChange={e => setU1(e.target.value)} maxLength={NAME_LIMIT} placeholder="Universe / Series" />
@@ -1017,7 +1029,8 @@ export default function BattleArena({
             <div className="fighter-label">Fighter Two</div>
             {renderAvatar(2)}
             <ImageOverride onSet={setOverride2} hasOverride={!!override2} onClear={() => setOverride2(null)} />
-            <input className="fighter-name-input" id="fighter-2-name" name="fighter2Name" aria-label="Fighter two name" value={f2} onChange={e => setF2(e.target.value)} maxLength={NAME_LIMIT} placeholder="Enter character name" />
+            <input className="fighter-name-input" id="fighter-2-name" name="fighter2Name" aria-label="Fighter two name" aria-invalid={nameMissing2 || undefined} aria-describedby={nameMissing2 ? "fighter-2-missing" : undefined} value={f2} onChange={e => setF2(e.target.value)} maxLength={NAME_LIMIT} placeholder="Enter character name" />
+            {nameMissing2 && <p className="name-missing" id="fighter-2-missing" role="alert">Name fighter two to start the battle.</p>}
             {f2Blocked && <p style={MUTED_NOTE_STYLE}>{BLOCKED_WORDING_NOTE}</p>}
             <UniverseHint />
             <input className="universe-input" id="fighter-2-universe" name="fighter2Universe" aria-label="Fighter two universe or series" value={u2} onChange={e => setU2(e.target.value)} maxLength={NAME_LIMIT} placeholder="Universe / Series" />

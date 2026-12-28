@@ -324,6 +324,9 @@ body::before {
 }
 .fighter-name-input::placeholder { color: var(--muted); font-weight: 300; }
 
+.fighter-name-input[aria-invalid] { border-color: #c0392b; }
+.name-missing { margin: 0.35rem 0 0.2rem; font-size: 0.8rem; font-weight: 600; color: #c0392b; text-align: center; }
+
 .universe-input {
   width: 100%;
   max-width: 220px;
