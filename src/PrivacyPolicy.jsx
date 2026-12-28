@@ -94,7 +94,7 @@ export default function PrivacyPolicy({ onNavigate }) {
 
         <div className="pp-inner">
           <h1 className="pp-title">Privacy Policy</h1>
-          <p className="pp-updated">Last updated: September 21, 2026</p>
+          <p className="pp-updated">Last updated: December 28, 2026</p>
 
           <div className="pp-tldr">
             <strong>The short version</strong>
@@ -267,8 +267,10 @@ export default function PrivacyPolicy({ onNavigate }) {
             If you have an account, you can manage your own battles from the My Battles
             page: "Remove" takes a battle out of your history (the battle itself stays
             saved and its share link keeps working), and "Delete" permanently erases the
-            battle itself, so its share link stops working for everyone. If you'd rather
-            not do it yourself, or the battle was run without an account, email us at
+            battle itself, so its share link stops working for everyone. Only the person whose
+            run created a battle can delete it. If you'd rather not do it yourself, if the
+            battle was run without an account, or if someone else ran the same matchup
+            first, email us at
             versusarenahq@gmail.com with its share link and we'll delete it. You can also
             delete your whole account from the account page, which removes your sign-in
             details and your saved battle history. The battles themselves stay in the

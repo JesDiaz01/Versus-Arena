@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useEffectEvent, useRef } from "react";
 import SplashScreen from "./SplashScreen";
 import BattleArena, { DEFAULT_ADJUST } from "./BattleArena";
 import SharedBattle from "./SharedBattle";
@@ -28,7 +28,10 @@ export default function App() {
   const [page, setPage] = useState("home");
   const [sharedBattle, setSharedBattle] = useState(null);
   const [sharedLoading, setSharedLoading] = useState(false);
-  const [sharedError, setSharedError] = useState(false);
+  // null, "missing" (no such battle), or "retry" (it could not be loaded right now).
+  const [sharedError, setSharedError] = useState(null);
+  // Rising id of the newest shared-battle load, so one the visitor has left is ignored.
+  const sharedRequestRef = useRef(0);
   // Share id of the battle currently open. get-battle returns only battle_data +
   // result, so SharedBattle cannot derive its own link -- it is handed down here.
   const [sharedBattleId, setSharedBattleId] = useState(null);
@@ -94,91 +97,100 @@ export default function App() {
     window.scrollTo(0, 0);
   }, [page]);
 
-  // On startup, check for a shared battle link (?b=<id>).
-  // If found, skip the splash and load the saved battle.
-  useEffect(() => {
+  // Fetch a saved battle and show it. fromHistory is true when it was opened from the My
+  // Battles list, so closing it returns there instead of to the arena.
+  function loadBattle(id, fromHistory) {
+    const request = ++sharedRequestRef.current;
+    const isCurrent = () => request === sharedRequestRef.current;
+    setSharedBattle(null);
+    setSharedError(null);
+    setSharedLoading(true);
+    setSharedBattleId(id);
+    setSharedFromHistory(fromHistory);
+
+    fetch("/api/get-battle?id=" + encodeURIComponent(id))
+      .then(async function(r) {
+        const data = await r.json().catch(() => null);
+        if (!isCurrent()) return;
+        if (r.ok && data) setSharedBattle(data);
+        // Only a 404 (or a malformed id, 400) means the battle does not exist. Anything
+        // else is a passing problem, and "not found" would tell people a good link is dead.
+        else setSharedError(r.status === 404 || r.status === 400 ? "missing" : "retry");
+      })
+      .catch(function() { if (isCurrent()) setSharedError("retry"); })
+      .finally(function() { if (isCurrent()) setSharedLoading(false); });
+  }
+
+  // Put one view on screen. A view is { page }, or { page: "battle", id, fromHistory }.
+  // "goku" and "battle" are drawn by branches that come AFTER every page === "..." branch
+  // below, so both need the page itself back on "home" or they would never appear.
+  function showView(view) {
+    sharedRequestRef.current++; // drop a battle that is still loading
+    setSharedBattle(null);
+    setSharedError(null);
+    setSharedLoading(false);
+    setSharedBattleId(null);
+    setSharedFromHistory(false);
+    setShowGoku(view.page === "goku");
+    setPage(view.page === "goku" || view.page === "battle" ? "home" : view.page);
+    if (view.page === "battle") loadBattle(view.id, view.fromHistory);
+  }
+
+  // Browser Back/Forward. Every in-site move stores its view in the browser's history, and
+  // this puts it back on screen. Entries without a view are not ours (Supabase leaves one
+  // when it clears an email link's token from the address), so they change nothing.
+  const onHistoryMove = useEffectEvent((e) => {
+    if (e.state && e.state.page) showView(e.state);
+  });
+
+  // On startup: open a shared battle (?b=<id>) or the Goku mode (?goku) straight from the
+  // link, skipping the splash. Then label this first history entry so Back can return to it.
+  const openFirstView = useEffectEvent(() => {
     const params = new URLSearchParams(window.location.search);
     const battleId = params.get("b");
-    if (!battleId) return;
-
+    let view = { page: "home" };
+    if (battleId) view = { page: "battle", id: battleId, fromHistory: false };
+    else if (params.get("goku") !== null) view = { page: "goku" };
+    window.history.replaceState(view, "");
+    if (view.page === "home") return;
     setEntered(true);
-    setSharedLoading(true);
-    // Arrived via a link, so closing returns to the arena (not to My Battles).
-    setSharedBattleId(battleId);
+    showView(view);
+  });
 
-    fetch("/api/get-battle?id=" + encodeURIComponent(battleId))
-      .then(function(r) { return r.json(); })
-      .then(function(data) {
-        // A missing/invalid battle or an API error surfaces a visible message
-        // instead of silently dropping the user on the homepage.
-        if (data && !data.error) setSharedBattle(data);
-        else setSharedError(true);
-      })
-      .catch(function() { setSharedError(true); })
-      .finally(function() { setSharedLoading(false); });
-  }, []);
-
-  useEffect(function() {
-    var params = new URLSearchParams(window.location.search);
-    if (params.get("b")) return;
-    if (params.get("goku") !== null) {
-      setEntered(true);
-      setShowGoku(true);
-    }
+  useEffect(() => {
+    openFirstView();
+    window.addEventListener("popstate", onHistoryMove);
+    return () => window.removeEventListener("popstate", onHistoryMove);
   }, []);
 
   // Single navigation entry point for the whole site. Every page forwards this to
   // NavBar, so a page needs one prop instead of a handler per link. "goku" is the
-  // only target that is not a plain page (it toggles its own view + URL flag).
+  // only target with an address of its own (?goku=1).
   function navigate(target) {
-    if (target === "goku") {
-      // Reset the page FIRST: the showGoku branch is rendered AFTER every
-      // page === "..." branch, so leaving a sub-page selected (e.g. "about")
-      // would match that branch first and the Goku view would never appear -
-      // the click would look like it did nothing. Same reason openSavedBattle
-      // sets "home" before handing off to the shared-battle branch.
-      setPage("home");
-      setShowGoku(true);
-      window.history.replaceState(null, "", "?goku=1");
+    if (target !== (showGoku ? "goku" : page)) {
+      window.history.pushState({ page: target }, "", target === "goku" ? "?goku=1" : window.location.pathname);
+    }
+    showView({ page: target });
+  }
+
+  // Re-open a saved battle by id from the My Battles list. The address becomes ?b=<id> so a
+  // refresh or a copied address still finds the same battle.
+  function openSavedBattle(id) {
+    const view = { page: "battle", id, fromHistory: true };
+    window.history.pushState(view, "", "?b=" + encodeURIComponent(id));
+    showView(view);
+  }
+
+  // Close the open (or failed) shared battle and clear ?b= from the URL. A battle reached
+  // from My Battles steps back to that list so the user keeps their place; one reached from
+  // a link goes to the arena.
+  function closeSharedBattle() {
+    if (sharedFromHistory) {
+      window.history.back();
       return;
     }
-    setShowGoku(false);
-    setPage(target);
-  }
-
-  // Re-open a saved battle by id from the My Battles list. Reuses the exact
-  // shared-battle path (sharedLoading -> SharedBattle) the ?b= mount effect uses,
-  // so no new render machinery is needed. Sets page to "home" first so the render
-  // falls through the page routing to the sharedBattle branch, and points the URL
-  // at ?b=<id> so a refresh/share still resolves the same battle.
-  function openSavedBattle(id) {
-    setPage("home");
-    setSharedLoading(true);
-    setSharedBattleId(id);
-    // Remember the entry point so "Back to the Arena" can return to the history list
-    // the user was browsing rather than dropping them on the arena home.
-    setSharedFromHistory(true);
-    window.history.pushState({}, "", "?b=" + encodeURIComponent(id));
-    fetch("/api/get-battle?id=" + encodeURIComponent(id))
-      .then(function(r) { return r.json(); })
-      .then(function(data) {
-        if (data && !data.error) setSharedBattle(data);
-        else setSharedError(true);
-      })
-      .catch(function() { setSharedError(true); })
-      .finally(function() { setSharedLoading(false); });
-  }
-
-  // Close the open (or failed) shared battle and clear ?b= from the URL. A battle
-  // reached from My Battles returns to that list so the user keeps their place;
-  // one reached from a link falls through to the arena as before.
-  function closeSharedBattle() {
-    setSharedBattle(null);
-    setSharedError(false);
-    setSharedBattleId(null);
-    window.history.replaceState({}, "", window.location.pathname);
-    if (sharedFromHistory) setPage("mybattles");
-    setSharedFromHistory(false);
+    window.history.replaceState({ page: "home" }, "", window.location.pathname);
+    showView({ page: "home" });
   }
 
   // Arriving from an email link (valid recovery OR a dead/expired one) lands the
@@ -205,12 +217,12 @@ export default function App() {
       <>
         <About onNavigate={navigate} />
         <Footer
-          onHome={() => setPage("home")}
-          onAbout={() => setPage("about")}
-          onLeaderboard={() => setPage("leaderboard")}
-          onPrivacy={() => setPage("privacy")}
-          onDisclaimer={() => setPage("disclaimer")}
-          onFaq={() => setPage("faq")}
+          onHome={() => navigate("home")}
+          onAbout={() => navigate("about")}
+          onLeaderboard={() => navigate("leaderboard")}
+          onPrivacy={() => navigate("privacy")}
+          onDisclaimer={() => navigate("disclaimer")}
+          onFaq={() => navigate("faq")}
         />
       </>
     );
@@ -221,12 +233,12 @@ export default function App() {
       <>
         <FAQ onNavigate={navigate} />
         <Footer
-          onHome={() => setPage("home")}
-          onAbout={() => setPage("about")}
-          onLeaderboard={() => setPage("leaderboard")}
-          onPrivacy={() => setPage("privacy")}
-          onDisclaimer={() => setPage("disclaimer")}
-          onFaq={() => setPage("faq")}
+          onHome={() => navigate("home")}
+          onAbout={() => navigate("about")}
+          onLeaderboard={() => navigate("leaderboard")}
+          onPrivacy={() => navigate("privacy")}
+          onDisclaimer={() => navigate("disclaimer")}
+          onFaq={() => navigate("faq")}
         />
       </>
     );
@@ -237,12 +249,12 @@ export default function App() {
       <>
         <Tools onNavigate={navigate} />
         <Footer
-          onHome={() => setPage("home")}
-          onAbout={() => setPage("about")}
-          onLeaderboard={() => setPage("leaderboard")}
-          onPrivacy={() => setPage("privacy")}
-          onDisclaimer={() => setPage("disclaimer")}
-          onFaq={() => setPage("faq")}
+          onHome={() => navigate("home")}
+          onAbout={() => navigate("about")}
+          onLeaderboard={() => navigate("leaderboard")}
+          onPrivacy={() => navigate("privacy")}
+          onDisclaimer={() => navigate("disclaimer")}
+          onFaq={() => navigate("faq")}
         />
       </>
     );
@@ -253,12 +265,12 @@ export default function App() {
       <>
         <Leaderboard onNavigate={navigate} />
         <Footer
-          onHome={() => setPage("home")}
-          onAbout={() => setPage("about")}
-          onLeaderboard={() => setPage("leaderboard")}
-          onPrivacy={() => setPage("privacy")}
-          onDisclaimer={() => setPage("disclaimer")}
-          onFaq={() => setPage("faq")}
+          onHome={() => navigate("home")}
+          onAbout={() => navigate("about")}
+          onLeaderboard={() => navigate("leaderboard")}
+          onPrivacy={() => navigate("privacy")}
+          onDisclaimer={() => navigate("disclaimer")}
+          onFaq={() => navigate("faq")}
         />
       </>
     );
@@ -269,12 +281,12 @@ export default function App() {
       <>
         <PrivacyPolicy onNavigate={navigate} />
         <Footer
-          onHome={() => setPage("home")}
-          onAbout={() => setPage("about")}
-          onLeaderboard={() => setPage("leaderboard")}
-          onPrivacy={() => setPage("privacy")}
-          onDisclaimer={() => setPage("disclaimer")}
-          onFaq={() => setPage("faq")}
+          onHome={() => navigate("home")}
+          onAbout={() => navigate("about")}
+          onLeaderboard={() => navigate("leaderboard")}
+          onPrivacy={() => navigate("privacy")}
+          onDisclaimer={() => navigate("disclaimer")}
+          onFaq={() => navigate("faq")}
         />
       </>
     );
@@ -285,12 +297,12 @@ export default function App() {
       <>
         <Disclaimer onNavigate={navigate} />
         <Footer
-          onHome={() => setPage("home")}
-          onAbout={() => setPage("about")}
-          onLeaderboard={() => setPage("leaderboard")}
-          onPrivacy={() => setPage("privacy")}
-          onDisclaimer={() => setPage("disclaimer")}
-          onFaq={() => setPage("faq")}
+          onHome={() => navigate("home")}
+          onAbout={() => navigate("about")}
+          onLeaderboard={() => navigate("leaderboard")}
+          onPrivacy={() => navigate("privacy")}
+          onDisclaimer={() => navigate("disclaimer")}
+          onFaq={() => navigate("faq")}
         />
       </>
     );
@@ -314,15 +326,15 @@ export default function App() {
           onNavigate={navigate}
           active="signup"
         >
-          <AuthPanel onViewBattles={() => setPage("mybattles")} />
+          <AuthPanel onViewBattles={() => navigate("mybattles")} />
         </ComingSoon>
         <Footer
-          onHome={() => setPage("home")}
-          onAbout={() => setPage("about")}
-          onLeaderboard={() => setPage("leaderboard")}
-          onPrivacy={() => setPage("privacy")}
-          onDisclaimer={() => setPage("disclaimer")}
-          onFaq={() => setPage("faq")}
+          onHome={() => navigate("home")}
+          onAbout={() => navigate("about")}
+          onLeaderboard={() => navigate("leaderboard")}
+          onPrivacy={() => navigate("privacy")}
+          onDisclaimer={() => navigate("disclaimer")}
+          onFaq={() => navigate("faq")}
         />
       </>
     );
@@ -361,12 +373,12 @@ export default function App() {
           </div>
         </ComingSoon>
         <Footer
-          onHome={() => setPage("home")}
-          onAbout={() => setPage("about")}
-          onLeaderboard={() => setPage("leaderboard")}
-          onPrivacy={() => setPage("privacy")}
-          onDisclaimer={() => setPage("disclaimer")}
-          onFaq={() => setPage("faq")}
+          onHome={() => navigate("home")}
+          onAbout={() => navigate("about")}
+          onLeaderboard={() => navigate("leaderboard")}
+          onPrivacy={() => navigate("privacy")}
+          onDisclaimer={() => navigate("disclaimer")}
+          onFaq={() => navigate("faq")}
         />
       </>
     );
@@ -380,12 +392,12 @@ export default function App() {
       <>
         <MyBattles onNavigate={navigate} onOpenBattle={openSavedBattle} />
         <Footer
-          onHome={() => setPage("home")}
-          onAbout={() => setPage("about")}
-          onLeaderboard={() => setPage("leaderboard")}
-          onPrivacy={() => setPage("privacy")}
-          onDisclaimer={() => setPage("disclaimer")}
-          onFaq={() => setPage("faq")}
+          onHome={() => navigate("home")}
+          onAbout={() => navigate("about")}
+          onLeaderboard={() => navigate("leaderboard")}
+          onPrivacy={() => navigate("privacy")}
+          onDisclaimer={() => navigate("disclaimer")}
+          onFaq={() => navigate("faq")}
         />
       </>
     );
@@ -403,11 +415,19 @@ export default function App() {
     return (
       <div className="sb-loading-screen">
         <div className="sb-error">
-          <div className="sb-loading-text">Battle not found</div>
+          <div className="sb-loading-text">
+            {sharedError === "missing" ? "Battle not found" : "Couldn't load this battle"}
+          </div>
           <p className="sb-error-text">
-            This shared battle couldn't be loaded. The link may be broken or the
-            battle may have expired.
+            {sharedError === "missing"
+              ? "The link may be broken, or the battle may have been deleted."
+              : "The Arena didn't answer in time. The link is probably fine, so give it another go."}
           </p>
+          {sharedError === "retry" && (
+            <button className="fight-btn" onClick={() => loadBattle(sharedBattleId, sharedFromHistory)}>
+              Try Again
+            </button>
+          )}
           <button className="fight-btn" onClick={closeSharedBattle}>
             {sharedFromHistory ? "Back to My Battles" : "Go to the Arena"}
           </button>
@@ -429,10 +449,7 @@ export default function App() {
   if (showGoku) {
     return (
       <CanItBeatGoku
-        onBackToArena={function() {
-          setShowGoku(false);
-          window.history.replaceState({}, "", window.location.pathname);
-        }}
+        onBackToArena={() => navigate("home")}
       />
     );
   }
@@ -499,12 +516,12 @@ export default function App() {
       />
 
       <Footer
-        onHome={() => setPage("home")}
-        onAbout={() => setPage("about")}
-        onLeaderboard={() => setPage("leaderboard")}
-        onPrivacy={() => setPage("privacy")}
-        onDisclaimer={() => setPage("disclaimer")}
-        onFaq={() => setPage("faq")}
+        onHome={() => navigate("home")}
+        onAbout={() => navigate("about")}
+        onLeaderboard={() => navigate("leaderboard")}
+        onPrivacy={() => navigate("privacy")}
+        onDisclaimer={() => navigate("disclaimer")}
+        onFaq={() => navigate("faq")}
       />
     </div>
   );

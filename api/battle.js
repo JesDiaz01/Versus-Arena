@@ -60,6 +60,11 @@ const DAILY_BATTLE_CAP = parseInt(process.env.DAILY_BATTLE_CAP, 10) || 500;
 const CAP_REDIS_TIMEOUT_MS = 600; // do not let a cold/slow Redis add latency to battles
 const CAP_KEY_TTL_SECONDS = 172800; // 48h: cleanup only, correctness comes from the dated key
 
+// A verdict normally takes about 20-25s. Past this, give up and answer the visitor rather
+// than let the platform kill the function, which would also lose the daily-cap refund.
+const AI_TIMEOUT_MS = 120000;
+const AI_RETRY_DELAY_MS = 1000;
+
 // Allowlists for the dropdown settings - anything else falls back to the default (first item).
 const ALLOWED = {
   battleType: ["Standard Fight", "In-Character", "Out of Character", "Battle of Wits", "Speed Blitz"],
@@ -103,14 +108,18 @@ function todayKey() {
 // been produced. Refunding on the failure paths keeps the counter measuring what it
 // is meant to measure: verdicts served, not requests attempted.
 //
-// Fire-and-forget and fully swallowed -- a refund is a best-effort correction and
-// must never delay or break the error response the user is already getting. The key
-// is TTL'd and date-stamped, so a lost refund self-heals at midnight UTC.
-function releaseCapSlot(key) {
+// Awaited, because a serverless instance can freeze as soon as the response is sent and
+// take an unfinished refund with it. Bounded and fully swallowed, so it can never hold up
+// or break the error response. The key is TTL'd and date-stamped, so a lost refund
+// self-heals at midnight UTC.
+async function releaseCapSlot(key) {
   if (!key) return;
   try {
-    getCapRedis().decr(key).catch(function () {});
-  } catch (e) {
+    await Promise.race([
+      getCapRedis().decr(key).catch(function () {}),
+      new Promise(function (resolve) { setTimeout(resolve, CAP_REDIS_TIMEOUT_MS); }),
+    ]);
+  } catch {
     // never break the response
   }
 }
@@ -171,6 +180,9 @@ function pickAllowed(v, list) {
 function computeInputHash(f1, u1, f2, u2, battleType, location, power, depth, claims1, claims2) {
   const norm = (s) => (s || "").toLowerCase().trim();
   const obj = { v: CACHE_VERSION, f1: norm(f1), u1: norm(u1), f2: norm(f2), u2: norm(u2), battleType, location, power, depth, claims1, claims2 };
+  // Same name on both sides used to come out as a draw every time (see fighterLabels), so
+  // those old cached draws must not be served. Every other matchup keeps its key.
+  if (obj.f1 === obj.f2) obj.mirror = 1;
   return createHash("sha256").update(JSON.stringify(obj)).digest("hex");
 }
 
@@ -189,6 +201,14 @@ function computeAuthoredKey(f1, u1, f2, u2, battleType, location, power, depth) 
   const names = [norm(f1), norm(f2)].sort();
   const obj = { v: AUTHORED_VERSION, n1: names[0], n2: names[1] };
   return createHash("sha256").update(JSON.stringify(obj)).digest("hex");
+}
+
+// True when a universe box names a point in the story ("Dragon Ball Z, Frieza saga") rather
+// than just the series. A hand-written verdict covers the character in general, so it must
+// not answer for a specific version; those matchups go to the AI, which follows the version.
+const VERSION_WORDS = /\b(saga|arc|era|form|prime|season|part|vol|volume|chapter|episode|act|pre|post|early|late|start|beginning|end|before|after|during|timeskip|time skip|shippuden|kid|teen|young|old|base|ssj\d*|super saiyan)\b/i;
+function namesVersion(universe) {
+  return VERSION_WORDS.test(universe || "");
 }
 
 // ---- Prompt builder ----
@@ -282,8 +302,10 @@ Respond ONLY with a valid JSON object (no markdown, no backticks, no text before
 // Returns { verdict } on success or { error } on any failure. Never throws.
 async function callAndParse(apiKey, prompt) {
   try {
-    const response = await fetch("https://api.anthropic.com/v1/messages", {
+    const signal = AbortSignal.timeout(AI_TIMEOUT_MS); // shared by both attempts
+    const send = () => fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
+      signal,
       headers: {
         "Content-Type": "application/json",
         "x-api-key": apiKey,
@@ -296,6 +318,15 @@ async function callAndParse(apiKey, prompt) {
         messages: [{ role: "user", content: prompt }],
       }),
     });
+
+    let response = await send();
+    // Overloaded, rate limited, or a server error: usually clears in a moment, and a failed
+    // request is not billed, so try once more before giving up on this call.
+    if (response.status === 429 || response.status >= 500) {
+      console.error("Anthropic API busy, retrying once:", response.status);
+      await new Promise((resolve) => setTimeout(resolve, AI_RETRY_DELAY_MS));
+      response = await send();
+    }
 
     if (!response.ok) {
       const errText = await response.text();
@@ -310,6 +341,12 @@ async function callAndParse(apiKey, prompt) {
     if (data.stop_reason === "refusal") {
       console.error("Anthropic refusal:", data.stop_details && data.stop_details.category);
       return { error: "refusal" };
+    }
+
+    // Ran out of room mid-answer, so the JSON is cut off and cannot be used.
+    if (data.stop_reason === "max_tokens") {
+      console.error("Anthropic reply hit max_tokens before the verdict was finished.");
+      return { error: "max_tokens" };
     }
 
     // Read only text blocks: thinking models also return thinking (and, after a fallback,
@@ -331,6 +368,73 @@ async function callAndParse(apiKey, prompt) {
     console.error("callAndParse error:", e);
     return { error: "parse_error" };
   }
+}
+
+// Scores and the winner are matched by fighter name, so the two names must differ. When
+// both sides are typed the same ("Batman" vs "Batman"), tell them apart by universe, or by
+// slot number when the universes do not separate them either.
+function fighterLabels(f1, u1, f2, u2) {
+  if (f1.toLowerCase() !== f2.toLowerCase()) return [f1, f2];
+  if (u1 && u2 && u1.toLowerCase() !== u2.toLowerCase()) return [`${f1} (${u1})`, `${f2} (${u2})`];
+  return [`${f1} #1`, `${f2} #2`];
+}
+
+// A name with everything the model tends to change taken out: case, accents, spacing, and
+// punctuation (it is told to write plain ASCII, so a curly apostrophe comes back straight).
+function plainName(s) {
+  const plain = s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  return plain || s.trim().toLowerCase();
+}
+
+// Which fighter a name written by the model refers to: exactly as typed first, then ignoring
+// accents and punctuation, then a partial match ("Yuji" for "Yuji Itadori"). The looser
+// matches only count when they fit one side and not the other. Null when unclear.
+function matchFighter(text, f1, f2) {
+  if (typeof text !== "string" || !text.trim()) return null;
+  if (text.trim() === f1) return f1;
+  if (text.trim() === f2) return f2;
+  const t = plainName(text);
+  const a = plainName(f1);
+  const b = plainName(f2);
+  for (const fits of [(n) => t === n, (n) => t.includes(n) || n.includes(t)]) {
+    if (fits(a) !== fits(b)) return fits(a) ? f1 : f2;
+  }
+  return null;
+}
+
+// The model is asked for a fixed JSON shape but nothing guarantees it. Keep only the fields
+// the site uses, each with the type the pages expect, and spell fighter names the way they
+// were typed. Returns null when there is no usable verdict, which counts as a failed call.
+function cleanVerdict(raw, f1, f2) {
+  if (!raw || typeof raw !== "object") return null;
+  const text = (v) => (typeof v === "string" ? v.trim() : "");
+  const list = (v) => (Array.isArray(v) ? v.filter((x) => text(x)) : []);
+  const count = (v) => (typeof v === "number" && isFinite(v) ? v : 0);
+
+  const scores = {};
+  for (const [name, value] of Object.entries(raw.scores && typeof raw.scores === "object" ? raw.scores : {})) {
+    const who = matchFighter(name, f1, f2);
+    if (who && typeof value === "number" && isFinite(value)) scores[who] = value;
+  }
+
+  let winner = text(raw.winner).toLowerCase() === "draw" ? "Draw" : matchFighter(raw.winner, f1, f2);
+  if (!winner && typeof scores[f1] === "number" && typeof scores[f2] === "number" && scores[f1] !== scores[f2]) {
+    winner = scores[f1] > scores[f2] ? f1 : f2;
+  }
+
+  const verdict = {
+    winner,
+    verdict_short: text(raw.verdict_short),
+    analysis: text(raw.analysis),
+    best_case: raw.best_case,
+    exchange: raw.exchange,
+    advantages: list(raw.advantages),
+    user_claims_used: list(raw.user_claims_used),
+    feats_scanned: count(raw.feats_scanned),
+    sources: count(raw.sources),
+    scores,
+  };
+  return verdict.winner && verdict.verdict_short && verdict.analysis ? verdict : null;
 }
 
 // Safely extract a named fighter's dominance score from a verdict's scores object.
@@ -391,7 +495,11 @@ function buildDrawText(f1, f2, f1Call, f2Call, leader, trailer) {
 //
 // Every branch logs with the "[saveToHistory]" prefix so the api/battle function
 // logs in Vercel show which case occurred.
-async function saveToHistory(db, req, battleId) {
+//
+// isCreator records whether THIS user's run produced the battle (true) or they were handed
+// one that already existed (false). Only the creator may erase it for everyone; see
+// api/delete-battle.js.
+async function saveToHistory(db, req, battleId, isCreator) {
   try {
     if (!db || !battleId) {
       console.log("[saveToHistory] skipped: no db client or no battle id");
@@ -419,12 +527,16 @@ async function saveToHistory(db, req, battleId) {
 
     // Idempotent: the unique (user_id, battle_id) constraint makes a repeat a no-op,
     // so re-running the same cached matchup never duplicates a row.
-    const { error: linkError } = await db
+    const link = { user_id: user.id, battle_id: battleId };
+    const options = { onConflict: "user_id,battle_id", ignoreDuplicates: true };
+    let { error: linkError } = await db
       .from("saved_battles")
-      .upsert(
-        { user_id: user.id, battle_id: battleId },
-        { onConflict: "user_id,battle_id", ignoreDuplicates: true }
-      );
+      .upsert({ ...link, is_creator: isCreator }, options);
+    // The is_creator column comes from sql/battle-creator.sql. Until that has been run,
+    // save the link without it rather than losing the user's history.
+    if (linkError && (linkError.code === "PGRST204" || linkError.code === "42703")) {
+      ({ error: linkError } = await db.from("saved_battles").upsert(link, options));
+    }
     if (linkError) {
       console.error("[saveToHistory] insert error:", linkError);
       return;
@@ -495,7 +607,7 @@ export default async function handler(req, res) {
     res.setHeader("Retry-After", rl.scope === "minute" ? "60" : "3600");
     return res.status(429).json({
       error: rl.scope === "minute"
-        ? "You're running battles too fast. Wait a few seconds and try again."
+        ? "You're running battles too fast. Wait a minute and try again."
         : "You've hit the hourly battle limit. Take a break and come back soon.",
     });
   }
@@ -517,18 +629,18 @@ export default async function handler(req, res) {
     // --- Reject overlong free-text fields (no silent truncation) ---
     // Same caps the sanitizers below have always enforced (names/universes 80,
     // feats 200 x 20); the only change is that exceeding one now returns a clear
-    // 400 instead of quietly trimming the text before the verdict. The UI's feat
-    // box stops at 100 chars, so from the real app only a very long pasted
-    // name/universe can trip this.
+    // 400 instead of quietly trimming the text before the verdict. The UI enforces the
+    // same limits, so the real app should never trip these.
+    if ([body.claims1, body.claims2].some(c => Array.isArray(c) && c.length > MAX_CLAIMS)) {
+      return res.status(400).json({ error: `Too many custom feats. Each fighter can have up to ${MAX_CLAIMS}.` });
+    }
     if (
       exceedsLen(body.f1, MAX_NAME_LEN) ||
       exceedsLen(body.f2, MAX_NAME_LEN) ||
       exceedsLen(body.u1, MAX_NAME_LEN) ||
       exceedsLen(body.u2, MAX_NAME_LEN) ||
-      (Array.isArray(body.claims1) &&
-        (body.claims1.length > MAX_CLAIMS || body.claims1.some(c => exceedsLen(c, MAX_CLAIM_LEN)))) ||
-      (Array.isArray(body.claims2) &&
-        (body.claims2.length > MAX_CLAIMS || body.claims2.some(c => exceedsLen(c, MAX_CLAIM_LEN))))
+      (Array.isArray(body.claims1) && body.claims1.some(c => exceedsLen(c, MAX_CLAIM_LEN))) ||
+      (Array.isArray(body.claims2) && body.claims2.some(c => exceedsLen(c, MAX_CLAIM_LEN)))
     ) {
       return res.status(400).json({ error: "Input too long." });
     }
@@ -573,8 +685,9 @@ export default async function handler(req, res) {
       db = createClient(supabaseUrl, supabaseKey);
     }
     // Only empty-granted-abilities requests are eligible for an authored verdict; any granted
-    // ability skips the entire authored block and falls through to the input_hash cache.
-    if (db && claims1.length === 0 && claims2.length === 0) {
+    // ability, or a specific version named in the universe box, skips the entire authored
+    // block and falls through to the input_hash cache.
+    if (db && claims1.length === 0 && claims2.length === 0 && !namesVersion(u1) && !namesVersion(u2)) {
       try {
         const authoredKey = computeAuthoredKey(f1, u1, f2, u2, battleType, location, power, depth);
         const { data, error } = await db
@@ -593,7 +706,7 @@ export default async function handler(req, res) {
             w.toLowerCase().includes(f2.toLowerCase());
           if (servable) {
             // Link this authored battle to the signed-in user (no-op if anonymous).
-            await saveToHistory(db, req, data[0].id);
+            await saveToHistory(db, req, data[0].id, false);
             // Count this matchup toward the weekly leaderboard (fail-open).
             await recordMatchup(db, f1, u1, f2, u2);
             return res.status(200).json({ ...data[0].result, id: data[0].id });
@@ -620,7 +733,7 @@ export default async function handler(req, res) {
         if (!error && data && data[0] && data[0].result) {
           // Cache HIT: return the SAME flat shape as a fresh battle ({ ...verdict, id }).
           // Link this cached battle to the signed-in user (no-op if anonymous).
-          await saveToHistory(db, req, data[0].id);
+          await saveToHistory(db, req, data[0].id, false);
           // Count this matchup toward the weekly leaderboard (fail-open).
           await recordMatchup(db, f1, u1, f2, u2);
           return res.status(200).json({ ...data[0].result, id: data[0].id });
@@ -659,7 +772,7 @@ export default async function handler(req, res) {
           // Refused before spending anything, so give the slot straight back --
           // otherwise a burst of over-cap requests inflates the counter well past
           // the cap and the refusal outlives the traffic that caused it.
-          releaseCapSlot(countedCapKey);
+          await releaseCapSlot(countedCapKey);
           countedCapKey = null;
           return res.status(503).json({
             error: "capacity",
@@ -671,11 +784,15 @@ export default async function handler(req, res) {
       console.error("global cap check failed, failing open:", err);
     }
 
+    // What each fighter is called in the prompt and in the verdict: the typed name, unless
+    // both names are the same.
+    const [n1, n2] = fighterLabels(f1, u1, f2, u2);
+
     const claimsBlock1 = claims1.length
-      ? `\nGRANTED ABILITIES for ${f1} (these are TRUE for this battle - treat them as established fact, even if they contradict canon):\n${claims1.map((c, i) => `${i + 1}. ${c}`).join("\n")}`
+      ? `\nGRANTED ABILITIES for ${n1} (these are TRUE for this battle - treat them as established fact, even if they contradict canon):\n${claims1.map((c, i) => `${i + 1}. ${c}`).join("\n")}`
       : "";
     const claimsBlock2 = claims2.length
-      ? `\nGRANTED ABILITIES for ${f2} (these are TRUE for this battle - treat them as established fact, even if they contradict canon):\n${claims2.map((c, i) => `${i + 1}. ${c}`).join("\n")}`
+      ? `\nGRANTED ABILITIES for ${n2} (these are TRUE for this battle - treat them as established fact, even if they contradict canon):\n${claims2.map((c, i) => `${i + 1}. ${c}`).join("\n")}`
       : "";
 
     const hasClaims = claims1.length > 0 || claims2.length > 0;
@@ -686,8 +803,8 @@ export default async function handler(req, res) {
     // each character's grants are always attributed to the right character.
     // Running both and reconciling eliminates position bias: a fighter who wins
     // only because they were listed first will not win the other call.
-    const promptA = buildPrompt(f1, u1, claimsBlock1, f2, u2, claimsBlock2, hasClaims, battleType, location, power, depth);
-    const promptB = buildPrompt(f2, u2, claimsBlock2, f1, u1, claimsBlock1, hasClaims, battleType, location, power, depth);
+    const promptA = buildPrompt(n1, u1, claimsBlock1, n2, u2, claimsBlock2, hasClaims, battleType, location, power, depth);
+    const promptB = buildPrompt(n2, u2, claimsBlock2, n1, u1, claimsBlock1, hasClaims, battleType, location, power, depth);
 
     // --- Fire both calls concurrently ---
     const [resultA, resultB] = await Promise.allSettled([
@@ -695,20 +812,23 @@ export default async function handler(req, res) {
       callAndParse(apiKey, promptB),
     ]);
 
-    const verdictA = resultA.status === "fulfilled" && !resultA.value.error ? resultA.value.verdict : null;
-    const verdictB = resultB.status === "fulfilled" && !resultB.value.error ? resultB.value.verdict : null;
+    const verdictA = resultA.status === "fulfilled" ? cleanVerdict(resultA.value.verdict, n1, n2) : null;
+    const verdictB = resultB.status === "fulfilled" ? cleanVerdict(resultB.value.verdict, n1, n2) : null;
 
     let verdict;
+    // False when this verdict is a stopgap (one call failed, or its text was blocked). It is
+    // still shown and shareable, but running the matchup again gets a proper one.
+    let cacheable = true;
 
     if (verdictA && verdictB) {
       // Both calls succeeded - reconcile by averaging dominance scores.
-      // Call A had f1 in slot 1; Call B had f2 in slot 1. Each fighter occupies
+      // Call A had n1 in slot 1; Call B had n2 in slot 1. Each fighter occupies
       // slot 1 in one call and slot 2 in the other, so averaging their scores
       // across both calls cancels symmetric position bias.
-      const scoreA_f1 = getScore(verdictA, f1);
-      const scoreA_f2 = getScore(verdictA, f2);
-      const scoreB_f1 = getScore(verdictB, f1);
-      const scoreB_f2 = getScore(verdictB, f2);
+      const scoreA_f1 = getScore(verdictA, n1);
+      const scoreA_f2 = getScore(verdictA, n2);
+      const scoreB_f1 = getScore(verdictB, n1);
+      const scoreB_f2 = getScore(verdictB, n2);
       const hasScores = scoreA_f1 !== null && scoreA_f2 !== null && scoreB_f1 !== null && scoreB_f2 !== null;
 
       if (hasScores) {
@@ -717,11 +837,11 @@ export default async function handler(req, res) {
 
         if (Math.abs(avgF1 - avgF2) > DRAW_MARGIN) {
           // Clear winner by averaged scores.
-          const winnerName = avgF1 > avgF2 ? f1 : f2;
+          const winnerName = avgF1 > avgF2 ? n1 : n2;
           // Use the write-up from a call that actually picked this winner, preferring the
           // one where they were slot 1. The calls can disagree (55/45 against one fighter,
           // 90/10 for them), and the slot-1 call may then argue for the OTHER fighter.
-          const slotOneFirst = winnerName === f1 ? [verdictA, verdictB] : [verdictB, verdictA];
+          const slotOneFirst = winnerName === n1 ? [verdictA, verdictB] : [verdictB, verdictA];
           const base =
             slotOneFirst.find(v => v.winner === winnerName) ||
             slotOneFirst.find(v => getScore(v, winnerName) > 50) ||
@@ -735,7 +855,7 @@ export default async function handler(req, res) {
           // (~52.6%), which rounds to >=53. The winner is always strictly higher.
           const winnerAvg = avgF1 > avgF2 ? avgF1 : avgF2;
           const loserAvg = avgF1 > avgF2 ? avgF2 : avgF1;
-          const loserName = winnerName === f1 ? f2 : f1;
+          const loserName = winnerName === n1 ? n2 : n1;
           const winnerScore = Math.round((winnerAvg / (winnerAvg + loserAvg)) * 100);
           const loserScore = 100 - winnerScore;
           verdict = {
@@ -758,12 +878,12 @@ export default async function handler(req, res) {
           const f1Call = aFavorsF1 ? verdictA : verdictB;
           const f2Call = aFavorsF1 ? verdictB : verdictA;
           const gap = Math.abs(avgF1 - avgF2);
-          const leader = gap <= DRAW_EVEN_EPSILON ? null : (avgF1 > avgF2 ? f1 : f2);
-          const trailer = leader === f1 ? f2 : f1;
+          const leader = gap <= DRAW_EVEN_EPSILON ? null : (avgF1 > avgF2 ? n1 : n2);
+          const trailer = leader === n1 ? n2 : n1;
 
           const synth = modelDraw
             ? { verdict_short: modelDraw.verdict_short, analysis: modelDraw.analysis }
-            : buildDrawText(f1, f2, f1Call, f2Call, leader, trailer);
+            : buildDrawText(n1, n2, f1Call, f2Call, leader, trailer);
 
           verdict = {
             winner: "Draw",
@@ -778,14 +898,14 @@ export default async function handler(req, res) {
       } else {
         // Scores missing or malformed - fall back to comparing binary winners.
         if (verdictA.winner === verdictB.winner) {
-          verdict = (verdictA.winner === f1 || verdictA.winner === "Draw") ? verdictA : verdictB;
+          verdict = (verdictA.winner === n1 || verdictA.winner === "Draw") ? verdictA : verdictB;
         } else {
-          const callForF1 = verdictA.winner === f1 ? verdictA : (verdictB.winner === f1 ? verdictB : null);
-          const callForF2 = verdictA.winner === f2 ? verdictA : (verdictB.winner === f2 ? verdictB : null);
+          const callForF1 = verdictA.winner === n1 ? verdictA : (verdictB.winner === n1 ? verdictB : null);
+          const callForF2 = verdictA.winner === n2 ? verdictA : (verdictB.winner === n2 ? verdictB : null);
           // The two calls split on the winner, so it is genuinely contested with no
           // reliable lean - present it as even and build the explanation from the
           // calls' own fight text rather than meta-text about the disagreement.
-          const synth = buildDrawText(f1, f2, callForF1 || verdictA, callForF2 || verdictB, null, null);
+          const synth = buildDrawText(n1, n2, callForF1 || verdictA, callForF2 || verdictB, null, null);
           verdict = {
             winner: "Draw",
             verdict_short: synth.verdict_short,
@@ -801,14 +921,16 @@ export default async function handler(req, res) {
       // Call B failed; fall back to call A's result as-is.
       console.error("Swap call failed, using original-order result as fallback.");
       verdict = verdictA;
+      cacheable = false;
     } else if (verdictB) {
       // Call A failed; fall back to call B's result as-is.
       console.error("Original call failed, using swap-order result as fallback.");
       verdict = verdictB;
+      cacheable = false;
     } else {
       // Both calls failed: no verdict was produced, so the counted slot is refunded
       // rather than charged against today's budget (see releaseCapSlot).
-      releaseCapSlot(countedCapKey);
+      await releaseCapSlot(countedCapKey);
       countedCapKey = null;
       return res.status(502).json({ error: "The analyst is unavailable right now. Try again in a moment." });
     }
@@ -816,6 +938,11 @@ export default async function handler(req, res) {
     // Building blocks for buildDrawText only: never screened, saved, or sent.
     delete verdict.best_case;
     delete verdict.exchange;
+
+    // Which side won, so the page never has to work it out from the names (which cannot be
+    // done when both fighters share one). Left out for a draw.
+    if (verdict.winner === n1) verdict.winner_side = 1;
+    else if (verdict.winner === n2) verdict.winner_side = 2;
 
     // --- Screen the model's free-text OUTPUT before saving/returning (M2) ---
     // Both Anthropic calls have already fired, so a hit never discards the battle:
@@ -855,6 +982,7 @@ export default async function handler(req, res) {
         }
       }
       if (outputBlocked) {
+        cacheable = false;
         console.error("Output content filter neutralized one or more verdict fields before save.");
       }
     }
@@ -871,18 +999,33 @@ export default async function handler(req, res) {
     // Reuses the Supabase client HOISTED at the cache-check above (db is non-null only when both
     // env vars were present), so no second client is created.
     let shareId = null;
+    let isCreator = true;
     if (db) {
       try {
         shareId = randomBytes(6).toString("base64url");
         const { error: dbError } = await db.from("battles").insert({
           id: shareId,
-          input_hash: inputHash,
+          // A stopgap verdict is saved under a one-off hash that no lookup will ever ask for.
+          input_hash: cacheable
+            ? inputHash
+            : createHash("sha256").update(inputHash + ":" + shareId).digest("hex"),
           battle_data: { f1, f2, u1, u2, battleType, location, power, depth, claims1, claims2 },
           result: verdict,
         });
         if (dbError) {
-          console.error("Supabase insert error:", dbError);
           shareId = null;
+          // 23505 = this exact matchup was saved while ours was being judged (two people ran
+          // it at once). Use the saved verdict, so everyone sees the same result and link.
+          const { data: saved } = dbError.code === "23505"
+            ? await db.from("battles").select("id, result").eq("input_hash", inputHash).limit(1)
+            : { data: null };
+          if (saved && saved[0] && saved[0].result) {
+            shareId = saved[0].id;
+            verdict = saved[0].result;
+            isCreator = false;
+          } else {
+            console.error("Supabase insert error:", dbError);
+          }
         }
       } catch (dbErr) {
         console.error("Failed to save battle:", dbErr);
@@ -893,7 +1036,7 @@ export default async function handler(req, res) {
     // Link this freshly generated battle to the signed-in user (no-op if anonymous,
     // or if the insert above failed and shareId is null). See saveToHistory above:
     // fail-open, never throws, user_id only ever from the verified JWT.
-    await saveToHistory(db, req, shareId);
+    await saveToHistory(db, req, shareId, isCreator);
 
     // Count this matchup toward the weekly leaderboard (fail-open).
     await recordMatchup(db, f1, u1, f2, u2);
@@ -903,7 +1046,7 @@ export default async function handler(req, res) {
     console.error("Battle handler error:", err);
     // An exception after the cap was counted also served no verdict. No-op when the
     // throw happened before the increment (countedCapKey is still null).
-    releaseCapSlot(countedCapKey);
+    await releaseCapSlot(countedCapKey);
     return res.status(500).json({ error: "Something went wrong. Try again in a moment." });
   }
 }

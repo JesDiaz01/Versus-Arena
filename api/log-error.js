@@ -10,7 +10,7 @@
 // endpoint is rate-limited to keep it from being turned into a spam/log-flood vector.
 
 import { createClient } from "@supabase/supabase-js";
-import { getClientIp, checkAbuseBlock, checkReadLimit, recordOffense } from "./_rateLimit.js";
+import { getClientIp, checkAbuseBlock, checkFeedbackLimit } from "./_rateLimit.js";
 
 // Defensive length caps so a runaway stack or hostile payload can never store unbounded text.
 const MAX_MESSAGE_LEN = 500;
@@ -38,10 +38,11 @@ export default async function handler(req, res) {
     return res.status(429).json({ error: "Temporarily blocked due to repeated abuse. Try again later." });
   }
 
-  // --- Light read-path rate limit (shared limiter, fails open), same as disagreement.js. ---
-  const rl = await checkReadLimit(ip);
+  // --- Own rate limit (fails open). Stops a crash loop or a bot from flooding the logs. No
+  // abuse offense here: a page that keeps crashing is our bug, not the visitor's fault. ---
+  const rl = await checkFeedbackLimit(ip, "log-error");
   if (rl.limited) {
-    res.setHeader("Retry-After", "60");
+    res.setHeader("Retry-After", "600");
     return res.status(429).json({ error: "Too many requests. Please slow down and try again shortly." });
   }
 
@@ -83,11 +84,6 @@ export default async function handler(req, res) {
       console.error("log-error persistence error:", err);
     }
   }
-
-  // Count one light offense so a client stuck in a crash-loop (or a bot) accrues offenses
-  // and eventually trips the existing abuse block instead of flooding logs forever. Wrapped
-  // so a limiter hiccup can never turn a successful log into an error. Fail-open by design.
-  try { await recordOffense(ip, 1); } catch (e) { /* never break a successful log */ }
 
   return res.status(200).json({ ok: true });
 }

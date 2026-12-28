@@ -5,7 +5,7 @@
 // arena does -- GET /api/character-image?name=&universe= with a neutral silhouette while
 // loading or on a miss. Reuses the About/Privacy page shell (NavBar + about-* classes).
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import NavBar from "./NavBar";
 import FighterSilhouette from "./FighterSilhouette";
 
@@ -81,12 +81,8 @@ function LbFighter({ name, universe }) {
 export default function Leaderboard({ onNavigate }) {
   const [status, setStatus] = useState("loading"); // "loading" | "error" | "ready"
   const [matchups, setMatchups] = useState([]);
-  // Guard against a double-fetch in React 18 StrictMode dev double-mount.
-  const startedRef = useRef(false);
 
   useEffect(() => {
-    if (startedRef.current) return;
-    startedRef.current = true;
     let cancelled = false;
 
     fetch("/api/leaderboard")

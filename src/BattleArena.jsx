@@ -50,6 +50,8 @@ function BattleClash({ img1Url, img2Url, name1, name2, adjust1, adjust2 }) {
 }
 
 const CLAIM_LIMIT = 100;
+// Mirrors MAX_CLAIMS in api/battle.js, which rejects the whole battle past this many feats.
+const CLAIM_MAX = 20;
 // Mirrors MAX_NAME_LEN in api/battle.js, which now REJECTS (400) anything longer
 // instead of truncating -- capping the inputs keeps that error unreachable in the UI.
 const NAME_LIMIT = 80;
@@ -362,7 +364,7 @@ function ImageOverride({ onSet, hasOverride, onClear }) {
 
 // id/name/ariaLabel are forwarded so each textarea has a stable identity and an
 // accessible name (a placeholder is not an accessible name).
-function AutoTextarea({ value, onChange, onKeyDown, placeholder, maxLength, id, name, ariaLabel }) {
+function AutoTextarea({ value, onChange, onKeyDown, placeholder, maxLength, disabled, id, name, ariaLabel }) {
   const textareaRef = useRef(null);
   useEffect(() => {
     const el = textareaRef.current;
@@ -383,6 +385,7 @@ function AutoTextarea({ value, onChange, onKeyDown, placeholder, maxLength, id, 
       onKeyDown={onKeyDown}
       placeholder={placeholder}
       maxLength={maxLength}
+      disabled={disabled}
       rows={1}
     />
   );
@@ -586,10 +589,9 @@ export default function BattleArena({
   const [imgError1, setImgError1] = useState(false);
   const [imgError2, setImgError2] = useState(false);
 
-  // When true, a verdict that arrives AFTER the user cancelled is discarded so it
-  // doesn't pop onto a user who already left the clash. (The request still fired
-  // and still counted against the rate limit; this is a UI escape, not a refund.)
-  const cancelledRef = useRef(false);
+  // The battle request in flight, so cancelling drops THAT request and nothing else. (The
+  // server still finishes judging it; this is a UI escape, not a refund.)
+  const requestRef = useRef(null);
 
   const img1 = useCharacterImage(f1, u1, override1);
   const img2 = useCharacterImage(f2, u2, override2);
@@ -600,6 +602,8 @@ export default function BattleArena({
   const u1Blocked = checkClientBlocked(u1);
   const f2Blocked = checkClientBlocked(f2);
   const u2Blocked = checkClientBlocked(u2);
+  const draft1Blocked = checkClientBlocked(draft1);
+  const draft2Blocked = checkClientBlocked(draft2);
 
   useEffect(() => { setImgError1(false); }, [img1.imageUrl]);
   useEffect(() => { setImgError2(false); }, [img2.imageUrl]);
@@ -653,11 +657,16 @@ export default function BattleArena({
     return () => { document.body.style.overflow = prev; };
   }, [loading]);
 
+  // Move the typed feat into the list and return the list as it now stands. Unchanged when
+  // there is nothing to add, the wording is blocked, or the list is full.
   function addClaim(side) {
-    const draft = side === 1 ? draft1 : draft2;
-    if (!draft.trim()) return;
-    if (side === 1) { setClaims1([...claims1, draft.trim()]); setDraft1(""); }
-    else { setClaims2([...claims2, draft.trim()]); setDraft2(""); }
+    const claims = side === 1 ? claims1 : claims2;
+    const draft = (side === 1 ? draft1 : draft2).trim();
+    if (!draft || claims.length >= CLAIM_MAX || checkClientBlocked(draft)) return claims;
+    const next = [...claims, draft];
+    if (side === 1) { setClaims1(next); setDraft1(""); }
+    else { setClaims2(next); setDraft2(""); }
+    return next;
   }
   function removeClaim(side, index) {
     if (side === 1) setClaims1(claims1.filter((_, i) => i !== index));
@@ -678,12 +687,17 @@ export default function BattleArena({
     if (!name1 || !name2) { setError("Please enter both fighter names."); return; }
     // Early-catch an obvious slur so it never round-trips. The server filter in
     // api/battle.js stays as the authoritative backstop.
-    if (checkClientBlocked(f1) || checkClientBlocked(f2) || checkClientBlocked(u1) || checkClientBlocked(u2)) {
+    if ([f1, f2, u1, u2, draft1, draft2].some(checkClientBlocked)) {
       setError("Please use appropriate wording and try again.");
       return;
     }
+    // A feat still sitting in the box counts too: it used to be dropped without a word
+    // unless "+" was pressed first.
+    const feats1 = addClaim(1);
+    const feats2 = addClaim(2);
     setError(""); setLoading(true); setResult(null);
-    cancelledRef.current = false;
+    const request = new AbortController();
+    requestRef.current = request;
 
     // ===== REAL VERDICT (calls your Vercel backend at /api/battle) =====
     // The backend holds the API key securely and calls Anthropic for you.
@@ -698,26 +712,28 @@ export default function BattleArena({
       const res = await fetch("/api/battle", {
         method: "POST",
         headers,
+        signal: request.signal,
         body: JSON.stringify({
           f1: name1, f2: name2, u1, u2,
-          battleType, location, power, depth, claims1, claims2,
+          battleType, location, power, depth, claims1: feats1, claims2: feats2,
         }),
       });
 
       if (!res.ok) {
-        if (cancelledRef.current) return;
         const data = await res.json().catch(() => ({}));
-        setError(data.error || "Something went wrong. Try again in a moment.");
+        if (request.signal.aborted) return;
+        // Some errors are a short code plus a sentence written for the visitor.
+        setError(data.message || data.error || "Something went wrong. Try again in a moment.");
         setLoading(false);
         return;
       }
 
       const verdict = await res.json();
-      if (cancelledRef.current) return;
+      if (request.signal.aborted) return;
       // Snapshot the winning side's portrait + framing from the CURRENT live state, which
       // still reflects the matchup just fought. Computed once from the fresh verdict's
       // winner so the verdict avatar stays frozen even if the user later edits an input.
-      const wonSide = winnerSide(verdict.winner, name1, name2);
+      const wonSide = verdict.winner_side || winnerSide(verdict.winner, name1, name2);
       // Never freeze a still-resolving portrait: if the winner's slot image is mid-fetch
       // (loading) or has no URL yet, store null so the verdict avatar renders the silhouette
       // instead of the PREVIOUS fighter's stale image. An unmatched winner (wonSide null)
@@ -725,14 +741,14 @@ export default function BattleArena({
       const winnerImg = wonSide === 1 ? img1 : wonSide === 2 ? img2 : null;
       const frozenWinnerUrl = (!winnerImg || winnerImg.loading || !winnerImg.imageUrl) ? null : winnerImg.imageUrl;
       setBattleSnapshot({
-        f1: name1, f2: name2,
+        f1: name1, f2: name2, claims: [...feats1, ...feats2],
         winnerImageUrl: frozenWinnerUrl,
         winnerImageError: frozenWinnerUrl === null ? true : (wonSide === 1 ? imgError1 : imgError2),
         winnerAdjust: wonSide === 2 ? imgAdjust2 : wonSide === 1 ? imgAdjust1 : DEFAULT_ADJUST,
       });
       setResult(verdict);
-    } catch (e) {
-      if (cancelledRef.current) return;
+    } catch {
+      if (request.signal.aborted) return;
       setError("Couldn't reach the analyst. Check your connection and try again.");
     }
     setLoading(false);
@@ -752,10 +768,10 @@ export default function BattleArena({
 
   // Cancel an in-flight battle: a UI escape only. Returns to the form with all
   // entered fighters/feats intact (NOT a full reset), drops the dim + clash, and
-  // restores scroll via the loading-tied effect. The flag makes any verdict that
-  // arrives after this point get discarded in simulate().
+  // restores scroll via the loading-tied effect. simulate() ignores whatever an aborted
+  // request comes back with, even if another battle has started since.
   function cancelBattle() {
-    cancelledRef.current = true;
+    if (requestRef.current) requestRef.current.abort();
     setLoading(false);
   }
 
@@ -766,7 +782,7 @@ export default function BattleArena({
     setDraft1(""); setDraft2("");
     setResult(null); setError(""); setCopied(false);
     if (window.location.search) {
-      window.history.replaceState({}, "", window.location.pathname);
+      window.history.replaceState(window.history.state, "", window.location.pathname);
     }
   }
 
@@ -799,10 +815,10 @@ export default function BattleArena({
     if (!disagreeChoice || disagreeStatus === "submitting" || disagreeStatus === "done") return;
     setDisagreeStatus("submitting");
     // Use the two fighter names exactly as the verdict scored them; fall back to the
-    // entered names only when scores is missing/empty (e.g. a draw carries no scores).
+    // names that fought only when scores is missing/empty (e.g. a draw carries no scores).
     const scoreKeys = (result.scores && typeof result.scores === "object") ? Object.keys(result.scores) : [];
-    const char_a = scoreKeys[0] || f1;
-    const char_b = scoreKeys[1] || f2;
+    const char_a = scoreKeys[0] || fought1;
+    const char_b = scoreKeys[1] || fought2;
     try {
       const res = await fetch("/api/disagreement", {
         method: "POST",
@@ -826,8 +842,11 @@ export default function BattleArena({
   // Which side won (1, 2, or null), from the same comparison simulate() used. After a
   // battle it reads the snapshot's names (the trimmed names that were judged) so the card
   // styling always agrees with the avatar and can't flip if an input is edited afterward.
+  // The server names the winning side itself; older saved verdicts and presets do not.
+  const fought1 = battleSnapshot ? battleSnapshot.f1 : f1;
+  const fought2 = battleSnapshot ? battleSnapshot.f2 : f2;
   const winSide = result
-    ? winnerSide(result.winner, battleSnapshot ? battleSnapshot.f1 : f1, battleSnapshot ? battleSnapshot.f2 : f2)
+    ? result.winner_side || winnerSide(result.winner, fought1, fought2)
     : null;
   const isDraw = result && result.winner === "Draw";
   const diffLabel = result ? verdictDiffLabel(result) : null;
@@ -977,11 +996,13 @@ export default function BattleArena({
                   value={draft1}
                   onChange={e => setDraft1(e.target.value.slice(0, CLAIM_LIMIT))}
                   onKeyDown={e => handleClaimKey(e, 1)}
-                  placeholder="Add a feat or lore note..."
+                  placeholder={claims1.length >= CLAIM_MAX ? "That's the most feats one fighter can have" : "Add a feat or lore note..."}
                   maxLength={CLAIM_LIMIT}
+                  disabled={claims1.length >= CLAIM_MAX}
                 />
-                <button className="claim-add-btn" onClick={() => addClaim(1)} disabled={!draft1.trim()}>+</button>
+                <button className="claim-add-btn" aria-label="Add feat" onClick={() => addClaim(1)} disabled={!draft1.trim() || draft1Blocked}>+</button>
               </div>
+              {draft1Blocked && <p style={MUTED_NOTE_STYLE}>{BLOCKED_WORDING_NOTE}</p>}
               <div className="claim-counter">{draft1.length}/{CLAIM_LIMIT}</div>
             </div>
           </div>
@@ -1020,11 +1041,13 @@ export default function BattleArena({
                   value={draft2}
                   onChange={e => setDraft2(e.target.value.slice(0, CLAIM_LIMIT))}
                   onKeyDown={e => handleClaimKey(e, 2)}
-                  placeholder="Add a feat or lore note..."
+                  placeholder={claims2.length >= CLAIM_MAX ? "That's the most feats one fighter can have" : "Add a feat or lore note..."}
                   maxLength={CLAIM_LIMIT}
+                  disabled={claims2.length >= CLAIM_MAX}
                 />
-                <button className="claim-add-btn" onClick={() => addClaim(2)} disabled={!draft2.trim()}>+</button>
+                <button className="claim-add-btn" aria-label="Add feat" onClick={() => addClaim(2)} disabled={!draft2.trim() || draft2Blocked}>+</button>
               </div>
+              {draft2Blocked && <p style={MUTED_NOTE_STYLE}>{BLOCKED_WORDING_NOTE}</p>}
               <div className="claim-counter">{draft2.length}/{CLAIM_LIMIT}</div>
             </div>
           </div>
@@ -1199,7 +1222,7 @@ export default function BattleArena({
 
             <p className="result-text">
               <strong className="verdict-short">{result.verdict_short}</strong>
-              {highlightClaims(result.analysis, [...claims1, ...claims2], [f1, f2])}
+              {highlightClaims(result.analysis, (battleSnapshot && battleSnapshot.claims) || [], [fought1, fought2])}
             </p>
 
             {result.user_claims_used && result.user_claims_used.length > 0 && (

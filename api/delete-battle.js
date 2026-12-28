@@ -8,9 +8,15 @@
 //
 // AUTHORIZATION -- the important part. Share links are PUBLIC, so a battle id is not a
 // secret and must never be sufficient on its own to destroy a row. The caller must have
-// the battle in their OWN history (a saved_battles link for the verified user id); that
-// link is the proof they actually ran it. A delete attempt for a battle the caller has
-// no link to is treated as a probe and counts an abuse offense.
+// the battle in their OWN history (a saved_battles link for the verified user id). A delete
+// attempt for a battle the caller has no link to is treated as a probe and counts an abuse
+// offense.
+//
+// A link alone is not enough either: re-running a matchup someone else already fought is
+// served from the cache and links that SAME battle to the second person, so anyone could
+// have re-run a shared matchup and then erased it for everybody. is_creator on the link
+// (sql/battle-creator.sql) says whose run produced the battle, and only they may erase it.
+// Links saved before that column existed hold null and keep working as they did.
 //
 // CURATED CONTENT IS PROTECTED: a battle carrying an authored_key is a hand-written
 // verdict, so permanently deleting it would destroy site content rather than user data.
@@ -117,12 +123,17 @@ export default async function handler(req, res) {
     }
 
     // --- Ownership gate: the caller must have this battle in their own history. ---
-    const { data: link, error: linkError } = await db
+    const findLink = (columns) => db
       .from("saved_battles")
-      .select("battle_id")
+      .select(columns)
       .eq("user_id", user.id)
       .eq("battle_id", battleId)
       .limit(1);
+    let { data: link, error: linkError } = await findLink("battle_id, is_creator");
+    // 42703 = no such column: sql/battle-creator.sql has not been run yet.
+    if (linkError && linkError.code === "42703") {
+      ({ data: link, error: linkError } = await findLink("battle_id"));
+    }
 
     if (linkError) {
       console.error("delete-battle ownership check error:", linkError);
@@ -134,6 +145,12 @@ export default async function handler(req, res) {
       // the probe it is.
       await recordOffense(ip, 2);
       return res.status(403).json({ error: "You can only delete battles from your own history." });
+    }
+
+    if (link[0].is_creator === false) {
+      return res.status(403).json({
+        error: "Someone else ran this matchup first, so it can't be deleted for everyone. You can remove it from your history instead.",
+      });
     }
 
     // --- Erase everything in ONE transaction (see sql/delete-battle.sql) ---

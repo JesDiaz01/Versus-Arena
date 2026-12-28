@@ -43,9 +43,15 @@ export default async function handler(req, res) {
       .from("battles")
       .select("battle_data, result")
       .eq("id", id)
-      .single();
+      .maybeSingle();
 
-    if (error || !data) {
+    // A database problem is not the same as a missing battle: saying "not found" would tell
+    // the visitor their link is dead when trying again would have worked.
+    if (error) {
+      console.error("get-battle read error:", error);
+      return res.status(500).json({ error: "Couldn't load that battle. Try again in a moment." });
+    }
+    if (!data) {
       return res.status(404).json({ error: "Battle not found." });
     }
 

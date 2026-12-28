@@ -9,8 +9,8 @@
 // own generated verdict, so they are NOT run through the collapsing filter.
 
 import { createClient } from "@supabase/supabase-js";
-import { getClientIp, checkAbuseBlock, checkReadLimit, recordOffense } from "./_rateLimit.js";
-import { containsBlockedContent } from "./_contentFilter.js";
+import { getClientIp, checkAbuseBlock, checkFeedbackLimit, recordOffense } from "./_rateLimit.js";
+import { containsBlockedContent, containsBlockedOutput } from "./_contentFilter.js";
 
 // Battle-id shape, kept identical to api/get-battle.js: the 8-char base64url ids this
 // API generates AND the 36-char uuids hand-seeded rows (authored verdicts) carry. The
@@ -43,11 +43,13 @@ export default async function handler(req, res) {
     return res.status(429).json({ error: "Temporarily blocked due to repeated abuse. Try again later." });
   }
 
-  // --- Light read-path rate limit (shared limiter, fails open), same as get-battle.js. ---
-  const rl = await checkReadLimit(ip);
+  // --- Own rate limit (fails open). Generous for a person; a script that keeps posting
+  // past it collects offenses and gets blocked. ---
+  const rl = await checkFeedbackLimit(ip, "disagreement");
   if (rl.limited) {
-    res.setHeader("Retry-After", "60");
-    return res.status(429).json({ error: "Too many requests. Please slow down and try again shortly." });
+    await recordOffense(ip, 1);
+    res.setHeader("Retry-After", "600");
+    return res.status(429).json({ error: "That's a lot of feedback at once. Try again in a few minutes." });
   }
 
   const body = req.body || {};
@@ -69,11 +71,15 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "Missing required fields." });
   }
 
-  // Screen ALL user-controlled text with the strict input filter (same as battle.js).
-  // At the API boundary these fields are attacker-controllable - not guaranteed to come
-  // from our own verdict - so the structured fields get screened too, not just the note.
-  // containsBlockedContent takes an array and treats empty strings as no-ops.
-  if (containsBlockedContent([char_a, char_b, winner, disagreed_with, note])) {
+  // Screen ALL user-controlled text. At the API boundary these fields are
+  // attacker-controllable - not guaranteed to come from our own verdict - so the structured
+  // fields get screened too, not just the note. disagreed_with is normally a sentence the
+  // site wrote itself, so it gets the filter meant for written prose; the strict one also
+  // hunts for disguised words and could charge a visitor for wording they never typed.
+  if (
+    containsBlockedContent([char_a, char_b, winner, note]) ||
+    containsBlockedOutput([disagreed_with])
+  ) {
     await recordOffense(ip, 1); // one trip is a fat-finger; repeated trips escalate
     return res.status(400).json({ error: "Please remove inappropriate content and try again." });
   }
@@ -99,11 +105,6 @@ export default async function handler(req, res) {
       console.error("Supabase insert error (disagreement):", dbError);
       return res.status(500).json({ error: "Couldn't save that. Try again in a moment." });
     }
-    // Count one light offense per successful post so a bot hammering this endpoint accrues
-    // offenses and trips the existing escalating abuse block; one offense per verdict is
-    // negligible for a normal user. recordOffense is already fail-open, but it runs inside
-    // this try, so wrap it too - a throw here must never turn a saved row into an error.
-    try { await recordOffense(ip, 1); } catch (e) { /* never break a successful save */ }
     return res.status(200).json({ ok: true });
   } catch (err) {
     console.error("disagreement handler error:", err);

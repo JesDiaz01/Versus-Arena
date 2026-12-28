@@ -51,6 +51,13 @@ function isAllowlisted(ip) {
 let battleMin = null;
 let battleHour = null;
 let readLimiter = null;
+const feedbackLimiters = {};
+
+// Posts allowed per IP per 10 minutes on the two feedback endpoints. These used to be
+// policed by charging an abuse offense for EVERY successful post, which meant five honest
+// disagreements (or five page crashes) in an hour locked a normal visitor out of battles.
+// A limit of their own stops a flood without punishing ordinary use.
+const FEEDBACK_LIMITS = { disagreement: 20, "log-error": 10 };
 
 function getBattleLimiters() {
   if (!battleMin) {
@@ -80,6 +87,17 @@ function getReadLimiter() {
     });
   }
   return readLimiter;
+}
+
+function getFeedbackLimiter(kind) {
+  if (!feedbackLimiters[kind]) {
+    feedbackLimiters[kind] = new Ratelimit({
+      redis: getRedis(),
+      limiter: Ratelimit.slidingWindow(FEEDBACK_LIMITS[kind], "600 s"),
+      prefix: "rl:" + kind,
+    });
+  }
+  return feedbackLimiters[kind];
 }
 
 // Normalize a header that may arrive as a string or as an array of values.
@@ -247,8 +265,18 @@ export async function checkBattleLimit(ip) {
 const READ_LIMIT_TIMEOUT_MS = 600;
 
 export async function checkReadLimit(ip) {
+  return checkBounded(getReadLimiter, ip);
+}
+
+// kind is a key of FEEDBACK_LIMITS.
+export async function checkFeedbackLimit(ip, kind) {
+  return checkBounded(function() { return getFeedbackLimiter(kind); }, ip);
+}
+
+// Takes a getter, not a limiter, so a missing Redis config also fails open in here.
+async function checkBounded(getLimiter, ip) {
   try {
-    const limitPromise = getReadLimiter().limit(rateLimitKey(ip));
+    const limitPromise = getLimiter().limit(rateLimitKey(ip));
     // Swallow a late rejection of the orphaned promise (after the race resolves).
     limitPromise.catch(() => {});
 
