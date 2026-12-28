@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import FeatWheel from "./FeatWheel";
 import { CATEGORIES, GOKU, LADDER, decideOutcome, FLAVOR_TEXT, fillTemplate, tierNames, tierDesc } from "./gokuData";
 import "./CanItBeatGoku.css";
@@ -113,6 +113,13 @@ export default function CanItBeatGoku({ onBackToArena }) {
   // A DRAW is not a win: in arcade it ends the run like any loss.
   var isWin = outcomeData ? outcomeData.bucket.endsWith("_WIN") : false;
   var cleared = arcade && isWin && rungIndex === lastRung;
+
+  // The button that brought the verdict up is gone by now, so the headline takes the focus
+  // and a screen reader reads it out.
+  var headlineRef = useRef(null);
+  useEffect(function() {
+    if (outcomeData && headlineRef.current) headlineRef.current.focus({ preventScroll: true });
+  }, [outcomeData]);
 
   // Advance to the next feat (or, from the last feat, reveal the verdict).
   // The next wheel mounts with autoSpin, so this single action both advances
@@ -291,7 +298,7 @@ export default function CanItBeatGoku({ onBackToArena }) {
                   <div className="cbg-verdict-card">
                     <div className="cbg-eyebrow">{cleared ? "BRACKET CLEARED" : "VERDICT"}</div>
 
-                    <h2 className="cbg-headline">
+                    <h2 className="cbg-headline" ref={headlineRef} tabIndex={-1}>
                       {arcade
                         ? (isWin
                             ? "YOU BEAT " + opponent.version.toUpperCase()

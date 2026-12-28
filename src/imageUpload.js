@@ -6,20 +6,10 @@
 // people paste without noticing.
 export function cleanImageUrl(url) {
   let s = url.trim();
-  if (s.includes("imgurl=")) {
-    try {
-      const parsed = new URL(s);
-      const inner = parsed.searchParams.get("imgurl");
-      if (inner) s = decodeURIComponent(inner);
-    } catch {
-      const idx = s.indexOf("imgurl=");
-      if (idx !== -1) {
-        const after = s.slice(idx + 7);
-        const end = after.indexOf("&");
-        s = decodeURIComponent(end === -1 ? after : after.slice(0, end));
-      }
-    }
-  }
+  // Works on a whole Google link or a piece of one. URLSearchParams decodes the address
+  // itself and, unlike decodeURIComponent, never throws on a stray "%".
+  const at = s.indexOf("imgurl=");
+  if (at !== -1) s = new URLSearchParams(s.slice(at)).get("imgurl") || s;
   s = s.split("/revision/")[0];
   return s;
 }

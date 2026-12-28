@@ -45,7 +45,7 @@ export default function App() {
   // Auth session, used only to gate the "My Battles" entry points (nav link +
   // account page). Anonymous users get user === null and see none of it.
   // `recovery` is true when the visitor arrived from a reset-password email.
-  const { user, recovery, linkError } = useAuth();
+  const { user, loading: authLoading, recovery, linkError } = useAuth();
   const [entered, setEntered] = useState(hasEntered);
   const [page, setPage] = useState("home");
   const [sharedBattle, setSharedBattle] = useState(null);
@@ -69,12 +69,16 @@ export default function App() {
   // it survives in-site navigation: BattleArena unmounts on every page change, App never does.
   const [setup, setSetup] = useState(EMPTY_SETUP);
 
+  // What is on screen. `page` alone can't say: an open battle and the Goku mode are both
+  // drawn while it reads "home".
+  const viewKey = sharedBattleId || (showGoku ? "goku" : page);
+
   // When you switch pages, jump back to the top so you land at the start of the
   // new page (e.g. the arena on home) instead of staying scrolled down where the
-  // footer was. Runs every time `page` changes.
+  // footer was.
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [page]);
+  }, [viewKey]);
 
   // Fetch a saved battle and show it. fromHistory is true when it was opened from the My
   // Battles list, so closing it returns there instead of to the arena.
@@ -123,12 +127,16 @@ export default function App() {
   });
 
   // On startup: open a shared battle (?b=<id>) or the Goku mode (?goku) straight from the
-  // link, skipping the splash. Then label this first history entry so Back can return to it.
+  // link, skipping the splash. After a refresh the browser still holds the view this entry
+  // was labelled with, so the visitor stays on the page they were on. Then label the entry,
+  // so Back can return to it.
   const openFirstView = useEffectEvent(() => {
     const params = new URLSearchParams(window.location.search);
     const battleId = params.get("b");
+    const refreshed = window.history.state;
     let view = { page: "home" };
-    if (battleId) view = { page: "battle", id: battleId, fromHistory: false };
+    if (refreshed && refreshed.page) view = refreshed;
+    else if (battleId) view = { page: "battle", id: battleId, fromHistory: false };
     else if (params.get("goku") !== null) view = { page: "goku" };
     window.history.replaceState(view, "");
     if (view.page === "home") return;
@@ -312,6 +320,13 @@ export default function App() {
   // "My Battles" is signed-in only: the branch is gated on `user`, so a logged-out
   // visitor (even one whose page state is stale) falls through to the normal app
   // instead of ever seeing the page.
+  if (page === "mybattles" && authLoading) {
+    return (
+      <div className="sb-loading-screen">
+        <div className="sb-loading-text">Loading your battles...</div>
+      </div>
+    );
+  }
   if (page === "mybattles" && user) {
     return (
       <>

@@ -530,11 +530,12 @@
 
   .cbg-score-header,
   .cbg-score-row {
-    grid-template-columns: 0.85fr 1.2fr 1.2fr;
+    grid-template-columns: 0.95fr 1.2fr 1.2fr;
     font-size: 0.78rem;
     padding: 0.55rem 0.75rem;
-    gap: 0.3rem;
+    gap: 0.6rem;
   }
+  .cbg-score-cat { font-size: 0.72rem; }
   .cbg-score-header { font-size: 0.72rem; }
 
   .cbg-container--center {

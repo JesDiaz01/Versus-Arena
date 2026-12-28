@@ -598,10 +598,10 @@ button:disabled { cursor: not-allowed; }
   text-align: center;
 }
 
+/* Not the display face: it draws small letters as capitals, so "m/s" would read "M/S". */
 .calc-result-main {
-  font-family: var(--display);
-  font-weight: 900;
-  font-size: 2rem;
+  font-weight: 700;
+  font-size: 1.8rem;
   color: var(--gold-text);
 }
 
@@ -653,6 +653,7 @@ button:disabled { cursor: not-allowed; }
   transition: background 0.2s;
 }
 .calc-copy-btn:hover { background: var(--gold); }
+.calc-copy-text { display: block; width: 100%; margin-top: 0.6rem; font-size: 0.85rem; resize: vertical; }
 
 .tools-note { max-width: 68ch; font-size: 0.95rem; line-height: 1.7; color: var(--ink-soft); }
 
@@ -746,6 +747,8 @@ button:disabled { cursor: not-allowed; }
 
 /* Dropzone */
 .scaler-dropzone {
+  display: block;
+  width: 100%;
   border: 2px dashed var(--line-strong);
   border-radius: 6px;
   padding: 3rem 2rem;
@@ -759,6 +762,7 @@ button:disabled { cursor: not-allowed; }
   background: rgba(184,134,11,0.04);
 }
 .dropzone-text {
+  display: block;
   font-family: var(--display);
   font-weight: 700;
   font-size: 1rem;
@@ -766,6 +770,7 @@ button:disabled { cursor: not-allowed; }
   margin-bottom: 0.4rem;
 }
 .dropzone-sub {
+  display: block;
   font-size: 0.78rem;
   color: var(--muted);
 }
@@ -810,7 +815,8 @@ button:disabled { cursor: not-allowed; }
   cursor: pointer;
   transition: all 0.2s;
 }
-.scaler-btn:hover { border-color: var(--ink); color: var(--ink); }
+.scaler-btn:hover:not(:disabled) { border-color: var(--ink); color: var(--ink); }
+.scaler-btn:disabled { opacity: 0.5; }
 
 .scaler-hint-bar {
   font-size: 0.8rem;
@@ -832,6 +838,8 @@ button:disabled { cursor: not-allowed; }
 }
 .scaler-canvas {
   max-width: 100%;
+  max-height: 75svh; /* a tall page must leave room to scroll past it on a phone */
+  width: auto;
   height: auto;
   cursor: crosshair;
   touch-action: none;
@@ -860,7 +868,7 @@ button:disabled { cursor: not-allowed; }
 .chip-name {
   font-family: var(--display);
   font-weight: 700;
-  color: #39d353;
+  color: #1E7B33;
   font-size: 0.8rem;
   min-width: 2rem;
 }
@@ -982,8 +990,7 @@ button:disabled { cursor: not-allowed; }
 .chip-override-label {
   font-size: 0.72rem;
   color: var(--muted);
-  font-family: var(--display);
-  font-weight: 700;
+  font-weight: 600;
   white-space: nowrap;
 }
 .chip-override-input {

@@ -10,7 +10,13 @@ const HUB_R = 30;
 const TEXT_R = 108;
 const LABEL_INNER_STOP = HUB_R + 6;  // labels may not cross this radius
 const LABEL_MAX_LEN = TEXT_R - LABEL_INNER_STOP;
-const CHAR_W = 0.6;                  // rough average glyph width in em, for width estimation
+const CHAR_W = 0.57;                 // average glyph width in em. Guess too wide and a label that fits is stretched
+
+// For visitors who ask their device for less motion, the wheel shows its result after a
+// short beat instead of turning for four seconds.
+function wantsStill() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
 
 function toCartesian(angleDeg, r) {
   const rad = (angleDeg - 90) * Math.PI / 180;
@@ -40,17 +46,25 @@ export default function FeatWheel({ title, items, onSpinStart, onResult, size, a
   const [landedItem, setLandedItem] = useState(null);
   const rotationRef = useRef(0);
   const wheelRef = useRef(null);
+  const hubRef = useRef(null);
   const didAutoSpin = useRef(false);
+  // False once this wheel has left the page, so a spin still in the air when the player
+  // walks away can't report its result into the next run.
+  const mountedRef = useRef(false);
 
   // When mounted as the next feat (advanced into), spin immediately so a single
   // hub click both advances and spins. The ref guard keeps StrictMode's dev
-  // double-invoke from spinning twice.
+  // double-invoke from spinning twice. The hub that was pressed went away with the last
+  // wheel, so this one takes the focus and a keyboard player can press on.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(function() {
+    mountedRef.current = true;
     if (autoSpin && !didAutoSpin.current) {
       didAutoSpin.current = true;
+      hubRef.current.focus({ preventScroll: true });
       handleSpin();
     }
+    return function() { mountedRef.current = false; };
   }, []);
 
   // The hub is the only control: spin the current wheel if it has not spun yet,
@@ -59,6 +73,12 @@ export default function FeatWheel({ title, items, onSpinStart, onResult, size, a
     if (spinning) return;
     if (!hasSpun) handleSpin();
     else if (onAdvanceRequest) onAdvanceRequest();
+  }
+
+  function handleHubKey(e) {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault(); // Space would scroll the page
+    if (!e.repeat) handleHubClick();
   }
 
   function handleSpin() {
@@ -80,7 +100,7 @@ export default function FeatWheel({ title, items, onSpinStart, onResult, size, a
 
     var done = false;
     function finish() {
-      if (done) return;
+      if (done || !mountedRef.current) return;
       done = true;
       var winner = items[winnerIndex];
       setSpinning(false);
@@ -91,7 +111,7 @@ export default function FeatWheel({ title, items, onSpinStart, onResult, size, a
     if (wheelRef.current) {
       wheelRef.current.addEventListener("transitionend", finish, { once: true });
     }
-    setTimeout(finish, 4400);
+    setTimeout(finish, wantsStill() ? 600 : 4400);
   }
 
   return (
@@ -115,7 +135,7 @@ export default function FeatWheel({ title, items, onSpinStart, onResult, size, a
             transform: "rotate(" + currentRotation + "deg)",
             transformBox: "fill-box",
             transformOrigin: "center",
-            transition: spinning
+            transition: spinning && !wantsStill()
               ? "transform 4.2s cubic-bezier(0.12,0.84,0.22,1)"
               : "none"
           }}
@@ -167,35 +187,37 @@ export default function FeatWheel({ title, items, onSpinStart, onResult, size, a
         {/* Fixed pointer — ink triangle at top center pointing down into wheel */}
         <polygon points="152,4 168,4 160,22" fill="var(--ink)" />
 
-        {/* Fixed center hub */}
-        <circle
-          cx={CX}
-          cy={CY}
-          r={HUB_R}
-          fill="var(--ink)"
+        {/* Fixed center hub: the wheel's button */}
+        <g
+          ref={hubRef}
+          className="fw-hub"
+          role="button"
+          tabIndex={0}
+          aria-label={hubLabel || "Spin"}
+          aria-disabled={spinning}
           onClick={handleHubClick}
-          style={{
-            cursor: spinning ? "default" : "pointer",
-            opacity: spinning ? 0.65 : 1,
-            pointerEvents: spinning ? "none" : "auto"
-          }}
-        />
-        <text
-          x={CX}
-          y={CY}
-          textAnchor="middle"
-          dominantBaseline="middle"
-          fill="white"
-          fontFamily="Cinzel Variable, serif"
-          fontSize="12"
-          fontWeight="700"
-          style={{ pointerEvents: "none", userSelect: "none" }}
+          onKeyDown={handleHubKey}
+          style={{ cursor: spinning ? "default" : "pointer" }}
         >
-          {hubLabel || "Spin"}
-        </text>
+          <circle className="fw-hub-ring" cx={CX} cy={CY} r={HUB_R + 3} />
+          <circle cx={CX} cy={CY} r={HUB_R} fill="var(--ink)" opacity={spinning ? 0.65 : 1} />
+          <text
+            x={CX}
+            y={CY}
+            textAnchor="middle"
+            dominantBaseline="middle"
+            fill="white"
+            fontFamily="Cinzel Variable, serif"
+            fontSize="12"
+            fontWeight="700"
+            style={{ pointerEvents: "none", userSelect: "none" }}
+          >
+            {hubLabel || "Spin"}
+          </text>
+        </g>
       </svg>
 
-      <div className="fw-result">
+      <div className="fw-result" aria-live="polite">
         {landedItem ? (
           <>
             <span className="fw-result-label">Landed: </span>

@@ -324,7 +324,7 @@ export default function AuthPanel({ initialMode = "signin", onViewBattles }) {
           <p className="auth-lead">Accounts are temporarily unavailable.</p>
           <p className="auth-text">
             We could not reach the accounts service right now. The rest of the Arena
-            works as normal -- every battle still runs free, no account needed.
+            works as normal, and you can still run battles without an account.
           </p>
         </div>
       </div>
@@ -491,6 +491,7 @@ export default function AuthPanel({ initialMode = "signin", onViewBattles }) {
             and more are coming soon.
           </p>
           {error && <p className="auth-error" role="alert">{error}</p>}
+          {notice && <p className="auth-notice" role="status">{notice}</p>}
           <div className="auth-actions">
             {onViewBattles && (
               <button type="button" className="auth-submit auth-secondary" onClick={onViewBattles}>

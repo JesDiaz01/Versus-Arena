@@ -12,7 +12,7 @@ function choicesFor(result) {
   for (const a of result.advantages || []) {
     if (typeof a === "string" && a.trim()) choices.push("Disagree: " + a);
   }
-  const firstFive = choices.slice(0, 5);
+  const firstFive = [...new Set(choices)].slice(0, 5);
   if (firstFive.length < 5 && (result.user_claims_used || []).length > 0) {
     firstFive.push("Disagree with a granted ability call");
   }

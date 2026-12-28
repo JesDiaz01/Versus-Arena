@@ -108,6 +108,8 @@ export default function BattleArena({ setup, onSetup }) {
   const requestRef = useRef(null);
   const topRef = useRef(null);
   const headingRef = useRef(null);
+  const errorRef = useRef(null);
+  const hadFight = useRef(false);
   // The last picture that failed to load on each side.
   const [failedImages, setFailedImages] = useState([null, null]);
 
@@ -118,12 +120,19 @@ export default function BattleArena({ setup, onSetup }) {
   ];
 
   // A verdict opens at its headline: bring the stage into view if it has been scrolled
-  // away, and move keyboard and screen-reader focus to the result.
+  // away, and move keyboard and screen-reader focus to the result. Leaving one goes back to
+  // the stage too, because its buttons sit at the end of the text, far below the setup.
   useEffect(() => {
-    if (!fight) return;
-    showStage();
-    headingRef.current?.focus({ preventScroll: true });
+    if (fight || hadFight.current) showStage();
+    if (fight) headingRef.current?.focus({ preventScroll: true });
+    hadFight.current = Boolean(fight);
   }, [fight]);
+
+  // Judging starts by scrolling up to the stage, so on a phone a failure would otherwise be
+  // reported somewhere below the screen.
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ block: "nearest" });
+  }, [error]);
 
   function showStage() {
     const top = topRef.current?.getBoundingClientRect().top ?? 0;
@@ -267,7 +276,7 @@ export default function BattleArena({ setup, onSetup }) {
             ))}
             <button type="button" className="fight-btn" onClick={simulate}>Simulate battle</button>
           </div>
-          {error && <p className="error-msg" role="alert">{error}</p>}
+          {error && <p className="error-msg" role="alert" ref={errorRef}>{error}</p>}
         </div>
       )}
 

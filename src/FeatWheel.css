@@ -21,6 +21,11 @@
   overflow: visible;
 }
 
+/* The hub's focus ring is drawn as part of the wheel, because an outline would be a square. */
+.fw-hub { outline: none; }
+.fw-hub-ring { fill: none; stroke: none; }
+.fw-hub:focus-visible .fw-hub-ring { stroke: var(--gold); stroke-width: 3; }
+
 .fw-result {
   font-size: 0.88rem;
   text-align: center;

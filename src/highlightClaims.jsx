@@ -22,6 +22,13 @@ const STOPWORDS = new Set([
   "how", "why", "one", "two", "get", "got", "off", "out", "way", "let", "set",
   "use", "used", "uses", "hit", "hits", "big", "now", "yet", "per", "via", "him",
   "she",
+  // verbs that turn up in any fight: a feat written as a sentence would light them up
+  // all through the verdict
+  "fight", "fights", "fighting", "fought", "beat", "beats", "beaten", "win", "wins", "won",
+  "lose", "loses", "lost", "take", "takes", "took", "taken", "tank", "tanks", "tanked",
+  "survive", "survives", "survived", "keep", "keeps", "kept", "did", "been", "being",
+  "after", "before", "against", "during", "without", "through", "until", "once",
+  "himself", "herself", "itself", "themselves",
   // powerscaling / filler
   "speed", "power", "powers", "attack", "attacks", "movement", "moves", "does",
   "granted", "grant", "grants", "fast", "faster", "strong", "stronger", "strength",

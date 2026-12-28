@@ -56,15 +56,16 @@ export default function MyBattles({ onNavigate, onOpenBattle }) {
   const [battles, setBattles] = useState([]);
   // Server-owned paging state. pageSize is echoed by the API rather than hardcoded here
   // so the two can never disagree about how many buttons to draw.
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(1); // the page on screen
+  // The page last asked for. A new object every time, so asking for the same page again (a
+  // refresh, or another try after a failure) fetches again.
+  const [request, setRequest] = useState({ page: 1 });
   const [total, setTotal] = useState(0);
   const [pageSize, setPageSize] = useState(10);
   // Set by whoever asks for a page (mount, goToPage, refreshPage) and cleared by the
   // fetch that answers, rather than raised inside the effect -- a synchronous setState
   // in an effect body is a cascading render.
   const [pageLoading, setPageLoading] = useState(Boolean(session && session.access_token));
-  // Bumped to re-run the fetch effect for the SAME page (after a remove/delete).
-  const [reloadKey, setReloadKey] = useState(0);
   // Rising id of the newest in-flight request. Clicking through pages quickly can land
   // responses out of order; anything that is not the latest request is dropped so a
   // slow earlier page cannot paint over a newer one.
@@ -100,7 +101,7 @@ export default function MyBattles({ onNavigate, onOpenBattle }) {
     const reqId = requestRef.current + 1;
     requestRef.current = reqId;
 
-    fetch(`/api/my-battles?page=${encodeURIComponent(page)}`, {
+    fetch(`/api/my-battles?page=${encodeURIComponent(request.page)}`, {
       headers: { Authorization: `Bearer ${session.access_token}` },
     })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error("request failed"))))
@@ -116,17 +117,18 @@ export default function MyBattles({ onNavigate, onOpenBattle }) {
         // history shrank in another tab. Step back to the last page that still has rows
         // and let the effect re-run; pageLoading stays true across the hop so the view
         // never flashes an empty list. This only ever moves DOWN, so it cannot loop.
-        if (list.length === 0 && page > lastPage) {
+        if (list.length === 0 && request.page > lastPage) {
           // Being bumped off an emptied page strands you at the footer just like a pager
           // click does, so land on the heading there too.
           pendingScrollRef.current = true;
           setTotal(count);
           setPageSize(size);
-          setPage(lastPage);
+          setRequest({ page: lastPage });
           return;
         }
 
         setBattles(list);
+        setPage(request.page);
         setTotal(count);
         setPageSize(size);
         setStatus("ready");
@@ -147,7 +149,7 @@ export default function MyBattles({ onNavigate, onOpenBattle }) {
     return () => {
       cancelled = true;
     };
-  }, [session, page, reloadKey]);
+  }, [session, request]);
 
   // Land on the heading once the NEW page has actually rendered, so the list is in view
   // instead of the footer.
@@ -187,7 +189,7 @@ export default function MyBattles({ onNavigate, onOpenBattle }) {
     setDeleteId(null);
     setActionError("");
     setPageLoading(true);
-    setPage(next);
+    setRequest({ page: next });
     // Deliberately NOT scrolling here -- see the effect below.
     pendingScrollRef.current = true;
   }
@@ -196,7 +198,7 @@ export default function MyBattles({ onNavigate, onOpenBattle }) {
   // total both come from the server rather than being guessed at locally.
   function refreshPage() {
     setPageLoading(true);
-    setReloadKey((k) => k + 1);
+    setRequest({ page });
   }
 
   // Remove one battle from this user's history (does not delete the battle itself).

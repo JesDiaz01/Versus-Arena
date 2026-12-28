@@ -1,43 +1,68 @@
-import { useState, useRef, useEffect } from "react";
+import { useId, useState, useRef, useEffect, useEffectEvent } from "react";
 import NavBar from "./NavBar";
+import {
+  amount, amountProblem, classifyTier, compareEnergy, compareMass, compareReaction, compareSpeed,
+  ENERGY, ENERGY_TIERS, featText, fmtJoules, fmtLength, fmtMass, fmtNumber, fmtTime, LENGTH, MASS,
+  powerOfTen, SPEED, TIME,
+} from "./labMath";
 
 /* ============================================================
-   SHARED HELPERS
+   SHARED PARTS
    ============================================================ */
-// The one energy scale in The Lab, weakest first. A tier starts at `min` joules and runs up
-// to the next one. The calculators and the reference table both read it, so they can't disagree.
-const ENERGY_TIERS = [
-  { tier: "Wall level", min: 1e3, example: "Shattering concrete, breaking through a wall" },
-  { tier: "Building level", min: 1e6, example: "Destroying a house or small building" },
-  { tier: "City Block level", min: 1e9, example: "Leveling a city block" },
-  { tier: "City level", min: 1e12, example: "Destroying a large city" },
-  { tier: "Island level", min: 1e16, example: "Sinking or destroying an island" },
-  { tier: "Country level", min: 1e20, example: "Devastating a whole country" },
-  { tier: "Continent level", min: 1e24, example: "Wrecking a continent" },
-  { tier: "Moon level", min: 1e28, example: "Destroying a moon" },
-  { tier: "Planet level", min: 1e32, example: "Destroying an Earth-sized planet" },
-  { tier: "Star level", min: 1e44, example: "Blowing up a sun" },
-  { tier: "Solar System level or beyond", min: 1e48, example: "Destroying an entire star system" },
-];
-
-function classifyTier(j) {
-  if (j == null || isNaN(j)) return "";
-  const reached = ENERGY_TIERS.filter((t) => j >= t.min);
-  return reached.length ? reached[reached.length - 1].tier : "Below Wall level";
+// A number box with its label and, when `units` is given, a unit menu beside it.
+function NumberField({ label, value, onChange, units, unit, onUnit, placeholder = "0" }) {
+  const id = useId();
+  const problem = amountProblem(value);
+  return (
+    <div className="calc-row">
+      <label className="calc-label" htmlFor={id}>{label}</label>
+      <div className="calc-input-group">
+        <input
+          id={id}
+          className="calc-input"
+          type="number"
+          min="0"
+          step="any"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          aria-invalid={problem ? true : undefined}
+          aria-describedby={problem ? id + "-note" : undefined}
+        />
+        {units && (
+          <select className="calc-unit" aria-label={`${label} unit`} value={unit} onChange={(e) => onUnit(e.target.value)}>
+            {units.map((u) => <option key={u} value={u}>{u}</option>)}
+          </select>
+        )}
+      </div>
+      {problem && <p className="field-note" id={id + "-note"} role="alert">{problem}</p>}
+    </div>
+  );
 }
 
-// 1e28 -> "10²⁸"
-function powerOfTen(n) {
-  return "10" + String(Math.round(Math.log10(n))).replace(/\d/g, (d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d]);
-}
+// Copies a result for the arena's feat box. When the browser refuses, the text is shown so
+// it can be copied by hand.
+function CopyFeat({ text }) {
+  const [state, setState] = useState("idle"); // idle | copied | manual
 
-function fmtJoulesShared(j) {
-  if (j == null || isNaN(j)) return "—";
-  if (j < 1000) return `${j.toFixed(1)} J`;
-  if (j < 1e6) return `${(j / 1000).toFixed(2)} kJ`;
-  if (j < 1e9) return `${(j / 1e6).toFixed(2)} MJ`;
-  if (j < 1e12) return `${(j / 1e9).toFixed(2)} GJ`;
-  return `${j.toExponential(2)} J`;
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setState("copied");
+      setTimeout(() => setState("idle"), 2000);
+    } catch {
+      setState("manual");
+    }
+  }
+
+  return (
+    <>
+      <button type="button" className="calc-copy-btn" onClick={copy}>{state === "copied" ? "Copied" : "Copy as feat"}</button>
+      {state === "manual" && (
+        <textarea className="calc-input calc-copy-text" readOnly rows={3} value={text} aria-label="Feat to copy" onFocus={(e) => e.target.select()} />
+      )}
+    </>
+  );
 }
 
 /* ============================================================
@@ -48,89 +73,26 @@ function KineticEnergyCalc() {
   const [massUnit, setMassUnit] = useState("kg");
   const [speed, setSpeed] = useState("");
   const [speedUnit, setSpeedUnit] = useState("m/s");
-  const [copied, setCopied] = useState(false);
 
-  function massToKg(val, unit) {
-    const v = parseFloat(val);
-    if (isNaN(v)) return null;
-    switch (unit) {
-      case "kg": return v; case "g": return v / 1000;
-      case "lb": return v * 0.453592; case "ton": return v * 1000;
-      default: return v;
-    }
-  }
-  function speedToMs(val, unit) {
-    const v = parseFloat(val);
-    if (isNaN(v)) return null;
-    switch (unit) {
-      case "m/s": return v; case "km/h": return v / 3.6;
-      case "mph": return v * 0.44704; case "mach": return v * 343;
-      case "c": return v * 299792458; default: return v;
-    }
-  }
-
-  const m = massToKg(mass, massUnit);
-  const s = speedToMs(speed, speedUnit);
-  const ke = (m !== null && s !== null) ? 0.5 * m * s * s : null;
-
-  function describeEnergy(joules) {
-    if (joules === null) return null;
-    const tntTons = joules / 4.184e9;
-    if (joules < 100) return "a light tap";
-    else if (joules < 1000) return "a solid punch";
-    else if (joules < 50000) return "a highway-speed car crash";
-    else if (joules < 1e6) return "a stick of dynamite";
-    else if (tntTons < 0.001) return `${(joules / 1e6).toFixed(1)} MJ, large-explosion-level energy`;
-    else if (tntTons < 1) return `${(tntTons * 1000).toFixed(1)} kg of TNT-equivalent energy`;
-    else if (tntTons < 1000) return `${tntTons.toFixed(1)} tons of TNT-equivalent energy (building-level)`;
-    else if (tntTons < 1e6) return `${(tntTons / 1000).toFixed(1)} kilotons of TNT-equivalent energy (town-level)`;
-    else if (tntTons < 1e9) return `${(tntTons / 1e6).toFixed(1)} megatons of TNT-equivalent energy (city-level)`;
-    else if (tntTons < 1e12) return `${(tntTons / 1e9).toFixed(1)} gigatons of TNT-equivalent energy (large-scale)`;
-    else if (joules < 2.4e32) return `island-to-continent-level kinetic energy`;
-    else if (joules < 2.4e36) return `planet-level kinetic energy`;
-    else if (joules < 1e44) return `star-level kinetic energy`;
-    else return `solar-system-level or beyond kinetic energy`;
-  }
-
-  const featText = ke !== null
-    ? `Strikes with ${fmtJoulesShared(ke)} of kinetic energy (mass ${mass}${massUnit} at ${speed} ${speedUnit}): ${describeEnergy(ke)}. (Raw energy figure; does not account for delivery, durability, or area of effect.)`
-    : "";
-  function copyFeat() {
-    if (!featText) return;
-    navigator.clipboard.writeText(featText).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); });
-  }
+  const kg = amount(mass, MASS[massUnit]);
+  const ms = amount(speed, SPEED[speedUnit]);
+  const joules = kg && ms ? 0.5 * kg * ms * ms : null;
 
   return (
     <div className="calc-card">
       <h3 className="calc-title">Kinetic Energy</h3>
       <p className="calc-desc">How hard a character hits, from their mass and speed. Doubling the speed quadruples the energy.</p>
-      <div className="calc-row">
-        <label className="calc-label">Mass</label>
-        <div className="calc-input-group">
-          <input className="calc-input" type="number" value={mass} onChange={e => setMass(e.target.value)} placeholder="0" />
-          <select className="calc-unit" value={massUnit} onChange={e => setMassUnit(e.target.value)}>
-            <option value="kg">kg</option><option value="g">g</option><option value="lb">lb</option><option value="ton">tons</option>
-          </select>
-        </div>
-      </div>
-      <div className="calc-row">
-        <label className="calc-label">Speed</label>
-        <div className="calc-input-group">
-          <input className="calc-input" type="number" value={speed} onChange={e => setSpeed(e.target.value)} placeholder="0" />
-          <select className="calc-unit" value={speedUnit} onChange={e => setSpeedUnit(e.target.value)}>
-            <option value="m/s">m/s</option><option value="km/h">km/h</option><option value="mph">mph</option><option value="mach">Mach</option><option value="c">× light speed</option>
-          </select>
-        </div>
-      </div>
-      {ke !== null && (
+      <NumberField label="Mass" value={mass} onChange={setMass} units={["kg", "g", "lb", "tons"]} unit={massUnit} onUnit={setMassUnit} />
+      <NumberField label="Speed" value={speed} onChange={setSpeed} units={Object.keys(SPEED)} unit={speedUnit} onUnit={setSpeedUnit} />
+      {joules && (
         <div className="calc-result">
-          <div className="calc-result-main">{fmtJoulesShared(ke)}</div>
-          <div className="calc-result-sub">≈ {describeEnergy(ke)}</div>
+          <div className="calc-result-main">{fmtJoules(joules)}</div>
+          <div className="calc-result-sub">{[classifyTier(joules), compareEnergy(joules)].filter(Boolean).join(", ")}</div>
           <div className="calc-disclaimer">
             Raw kinetic energy only. Real destructive capacity also depends on durability,
             delivery, and area of effect; energy alone isn't a confirmed feat.
           </div>
-          <button className="calc-copy-btn" onClick={copyFeat}>{copied ? "Copied!" : "Copy as feat"}</button>
+          <CopyFeat text={featText.kinetic(joules)} />
         </div>
       )}
     </div>
@@ -143,60 +105,28 @@ function KineticEnergyCalc() {
 function SpeedConverter() {
   const [value, setValue] = useState("");
   const [unit, setUnit] = useState("mph");
-  const [copied, setCopied] = useState(false);
-
-  function toMs(val, u) {
-    const v = parseFloat(val);
-    if (isNaN(v)) return null;
-    switch (u) {
-      case "m/s": return v; case "km/h": return v / 3.6;
-      case "mph": return v * 0.44704; case "mach": return v * 343;
-      case "c": return v * 299792458; default: return v;
-    }
-  }
-  const ms = toMs(value, unit);
-  const conversions = ms !== null ? {
-    "m/s": ms, "km/h": ms * 3.6, "mph": ms / 0.44704,
-    "Mach": ms / 343, "% light speed": (ms / 299792458) * 100,
-  } : null;
-
-  function fmt(n) {
-    if (n === null) return "—";
-    if (n < 0.001) return n.toExponential(2);
-    if (n < 1) return n.toFixed(4);
-    if (n > 1e6) return n.toExponential(2);
-    return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
-  }
-  const featText = conversions
-    ? `Moves at ${value} ${unit} (${fmt(conversions["mph"])} mph / Mach ${fmt(conversions["Mach"])} / ${fmt(conversions["% light speed"])}% light speed).`
-    : "";
-  function copyFeat() {
-    if (!featText) return;
-    navigator.clipboard.writeText(featText).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); });
-  }
+  const ms = amount(value, SPEED[unit]);
 
   return (
     <div className="calc-card">
       <h3 className="calc-title">Speed Converter</h3>
       <p className="calc-desc">Translate any speed into every scale, from mph to fractions of light speed.</p>
-      <div className="calc-row">
-        <label className="calc-label">Speed</label>
-        <div className="calc-input-group">
-          <input className="calc-input" type="number" value={value} onChange={e => setValue(e.target.value)} placeholder="0" />
-          <select className="calc-unit" value={unit} onChange={e => setUnit(e.target.value)}>
-            <option value="m/s">m/s</option><option value="km/h">km/h</option><option value="mph">mph</option><option value="mach">Mach</option><option value="c">× light speed</option>
-          </select>
-        </div>
-      </div>
-      {conversions && (
+      <NumberField label="Speed" value={value} onChange={setValue} units={Object.keys(SPEED)} unit={unit} onUnit={setUnit} />
+      {ms && (
         <div className="calc-conversions">
-          {Object.entries(conversions).map(([label, val]) => (
+          {[
+            ["m/s", ms],
+            ["km/h", ms / SPEED["km/h"]],
+            ["mph", ms / SPEED.mph],
+            ["Mach", ms / SPEED.Mach],
+            ["% light speed", (ms / SPEED["× light speed"]) * 100],
+          ].map(([label, converted]) => (
             <div key={label} className="conversion-row">
               <span className="conversion-label">{label}</span>
-              <span className="conversion-value">{fmt(val)}</span>
+              <span className="conversion-value">{fmtNumber(converted)}</span>
             </div>
           ))}
-          <button className="calc-copy-btn" onClick={copyFeat}>{copied ? "Copied!" : "Copy as feat"}</button>
+          <CopyFeat text={featText.speed(ms)} />
         </div>
       )}
     </div>
@@ -210,94 +140,23 @@ function FeatToSpeed() {
   const [dist, setDist] = useState("");
   const [distUnit, setDistUnit] = useState("m");
   const [time, setTime] = useState("");
-  const [timeUnit, setTimeUnit] = useState("s");
-  const [copied, setCopied] = useState(false);
+  const [timeUnit, setTimeUnit] = useState("sec");
 
-  function distToM(val, unit) {
-    const v = parseFloat(val);
-    if (isNaN(v)) return null;
-    switch (unit) {
-      case "m": return v; case "km": return v * 1000;
-      case "ft": return v * 0.3048; case "mi": return v * 1609.34;
-      default: return v;
-    }
-  }
-  function timeToS(val, unit) {
-    const v = parseFloat(val);
-    if (isNaN(v)) return null;
-    switch (unit) {
-      case "s": return v; case "ms": return v / 1000;
-      case "min": return v * 60; case "h": return v * 3600;
-      default: return v;
-    }
-  }
-
-  const d = distToM(dist, distUnit);
-  const t = timeToS(time, timeUnit);
-  const speedMs = (d !== null && t !== null && t > 0) ? d / t : null;
-
-  function fmt(n) {
-    if (n === null) return "—";
-    if (n < 1) return n.toFixed(4);
-    if (n > 1e6) return n.toExponential(2);
-    return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
-  }
-  function describeSpeed(ms) {
-    if (ms === null) return "";
-    const mph = ms / 0.44704;
-    const mach = ms / 343;
-    const pctC = (ms / 299792458) * 100;
-    if (pctC >= 100) return "faster than light (beyond physics)";
-    if (pctC >= 10) return "relativistic (a real fraction of light speed)";
-    if (pctC >= 1) return "sub-relativistic, almost incomprehensibly fast";
-    if (mach >= 5) return `hypersonic (Mach ${mach.toFixed(1)}), like a re-entering spacecraft`;
-    if (mach >= 1) return `supersonic (Mach ${mach.toFixed(1)}), like a fighter jet breaking the sound barrier`;
-    if (mph >= 150) return "like a Formula 1 car at top speed";
-    if (mph >= 70) return "like a car speeding down the highway";
-    if (mph >= 25) return "like a pro cyclist sprinting";
-    if (mph >= 12) return "like an Olympic sprinter (Usain Bolt tops ~27 mph)";
-    if (mph >= 6) return "like a person on a steady run";
-    if (mph >= 4) return "like a light jog or someone pacing a marathon";
-    if (mph >= 2) return "like a brisk walk";
-    if (mph > 0) return "like a slow, casual stroll";
-    return "not moving";
-  }
-
-  const featText = speedMs !== null
-    ? `Covered ${dist}${distUnit} in ${time}${timeUnit}: a speed of ${fmt(speedMs)} m/s (${fmt(speedMs / 0.44704)} mph, Mach ${fmt(speedMs / 343)}), ${describeSpeed(speedMs)}.`
-    : "";
-  function copyFeat() {
-    if (!featText) return;
-    navigator.clipboard.writeText(featText).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); });
-  }
+  const metres = amount(dist, LENGTH[distUnit]);
+  const seconds = amount(time, TIME[timeUnit]);
+  const ms = metres && seconds ? metres / seconds : null;
 
   return (
     <div className="calc-card">
       <h3 className="calc-title">Feat to Speed</h3>
       <p className="calc-desc">"Crossed X distance in Y time." The most common way to calc a character's real speed from a feat.</p>
-      <div className="calc-row">
-        <label className="calc-label">Distance</label>
-        <div className="calc-input-group">
-          <input className="calc-input" type="number" value={dist} onChange={e => setDist(e.target.value)} placeholder="0" />
-          <select className="calc-unit" value={distUnit} onChange={e => setDistUnit(e.target.value)}>
-            <option value="m">m</option><option value="km">km</option><option value="ft">ft</option><option value="mi">mi</option>
-          </select>
-        </div>
-      </div>
-      <div className="calc-row">
-        <label className="calc-label">Time</label>
-        <div className="calc-input-group">
-          <input className="calc-input" type="number" value={time} onChange={e => setTime(e.target.value)} placeholder="0" />
-          <select className="calc-unit" value={timeUnit} onChange={e => setTimeUnit(e.target.value)}>
-            <option value="s">sec</option><option value="ms">ms</option><option value="min">min</option><option value="h">hr</option>
-          </select>
-        </div>
-      </div>
-      {speedMs !== null && (
+      <NumberField label="Distance" value={dist} onChange={setDist} units={Object.keys(LENGTH)} unit={distUnit} onUnit={setDistUnit} />
+      <NumberField label="Time" value={time} onChange={setTime} units={Object.keys(TIME)} unit={timeUnit} onUnit={setTimeUnit} />
+      {ms && (
         <div className="calc-result">
-          <div className="calc-result-main">{fmt(speedMs)} m/s</div>
-          <div className="calc-result-sub">{fmt(speedMs / 0.44704)} mph · Mach {fmt(speedMs / 343)}<br/>{describeSpeed(speedMs)}</div>
-          <button className="calc-copy-btn" onClick={copyFeat}>{copied ? "Copied!" : "Copy as feat"}</button>
+          <div className="calc-result-main">{fmtNumber(ms)} m/s</div>
+          <div className="calc-result-sub">{fmtNumber(ms / SPEED.mph)} mph · Mach {fmtNumber(ms / SPEED.Mach)}<br />{compareSpeed(ms)}</div>
+          <CopyFeat text={featText.crossed(metres, seconds)} />
         </div>
       )}
     </div>
@@ -310,72 +169,18 @@ function FeatToSpeed() {
 function LiftingStrength() {
   const [weight, setWeight] = useState("");
   const [unit, setUnit] = useState("kg");
-  const [copied, setCopied] = useState(false);
-
-  function toKg(val, u) {
-    const v = parseFloat(val);
-    if (isNaN(v)) return null;
-    switch (u) {
-      case "kg": return v; case "lb": return v * 0.453592;
-      case "ton": return v * 1000; case "kiloton": return v * 1e6;
-      default: return v;
-    }
-  }
-  const kg = toKg(weight, unit);
-  const newtons = kg !== null ? kg * 9.81 : null;
-
-  function compare(kg) {
-    if (kg === null) return "";
-    if (kg < 50) return "a heavy bag of groceries";
-    if (kg < 150) return "a strong human's deadlift";
-    if (kg < 500) return "a grand piano";
-    if (kg < 2000) return "a small car";
-    if (kg < 10000) return "a delivery truck";
-    if (kg < 50000) return "a city bus";
-    if (kg < 200000) return "a loaded semi-trailer convoy";
-    if (kg < 1e6) return "a commercial airliner";
-    if (kg < 1e7) return "a large building";
-    if (kg < 1e8) return "a cruise ship";
-    if (kg < 1e9) return "a skyscraper";
-    if (kg < 1e11) return "a small mountain";
-    if (kg < 1e15) return "a mountain range";
-    if (kg < 1e18) return "a small moon";
-    return "planetary mass (class-defying)";
-  }
-  function fmtKg(n) {
-    if (n === null) return "—";
-    if (n < 1000) return `${n.toFixed(1)} kg`;
-    if (n < 1e6) return `${(n / 1000).toFixed(2)} tons`;
-    if (n < 1e9) return `${(n / 1e6).toFixed(2)} kilotons`;
-    return `${n.toExponential(2)} kg`;
-  }
-
-  const featText = kg !== null
-    ? `Lifts ${fmtKg(kg)} (${newtons.toExponential(2)} N of force), comparable to ${compare(kg)}.`
-    : "";
-  function copyFeat() {
-    if (!featText) return;
-    navigator.clipboard.writeText(featText).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); });
-  }
+  const kg = amount(weight, MASS[unit]);
 
   return (
     <div className="calc-card">
       <h3 className="calc-title">Lifting Strength</h3>
       <p className="calc-desc">"Lifted X tons." Convert a raw lifting feat into force and a real-world comparison.</p>
-      <div className="calc-row">
-        <label className="calc-label">Weight Lifted</label>
-        <div className="calc-input-group">
-          <input className="calc-input" type="number" value={weight} onChange={e => setWeight(e.target.value)} placeholder="0" />
-          <select className="calc-unit" value={unit} onChange={e => setUnit(e.target.value)}>
-            <option value="kg">kg</option><option value="lb">lb</option><option value="ton">tons</option><option value="kiloton">kilotons</option>
-          </select>
-        </div>
-      </div>
-      {kg !== null && (
+      <NumberField label="Weight Lifted" value={weight} onChange={setWeight} units={["kg", "lb", "tons", "kilotons"]} unit={unit} onUnit={setUnit} />
+      {kg && (
         <div className="calc-result">
-          <div className="calc-result-main">{fmtKg(kg)}</div>
-          <div className="calc-result-sub">{newtons.toExponential(2)} N · like lifting {compare(kg)}</div>
-          <button className="calc-copy-btn" onClick={copyFeat}>{copied ? "Copied!" : "Copy as feat"}</button>
+          <div className="calc-result-main">{fmtMass(kg)}</div>
+          <div className="calc-result-sub">{fmtNumber(kg * 9.81)} N · like lifting {compareMass(kg)}</div>
+          <CopyFeat text={featText.lift(kg)} />
         </div>
       )}
     </div>
@@ -388,83 +193,24 @@ function LiftingStrength() {
 function ReactionTime() {
   const [dist, setDist] = useState("");
   const [distUnit, setDistUnit] = useState("m");
-  const [projSpeed, setProjSpeed] = useState("");
+  const [speed, setSpeed] = useState("");
   const [speedUnit, setSpeedUnit] = useState("m/s");
-  const [copied, setCopied] = useState(false);
 
-  function distToM(val, unit) {
-    const v = parseFloat(val);
-    if (isNaN(v)) return null;
-    switch (unit) {
-      case "m": return v; case "km": return v * 1000;
-      case "ft": return v * 0.3048; default: return v;
-    }
-  }
-  function speedToMs(val, unit) {
-    const v = parseFloat(val);
-    if (isNaN(v)) return null;
-    switch (unit) {
-      case "m/s": return v; case "km/h": return v / 3.6;
-      case "mph": return v * 0.44704; case "mach": return v * 343;
-      default: return v;
-    }
-  }
-
-  const d = distToM(dist, distUnit);
-  const sp = speedToMs(projSpeed, speedUnit);
-  const reactionS = (d !== null && sp !== null && sp > 0) ? d / sp : null;
-
-  function fmtTime(s) {
-    if (s === null) return "—";
-    if (s < 1e-6) return `${(s * 1e9).toFixed(2)} nanoseconds`;
-    if (s < 1e-3) return `${(s * 1e6).toFixed(2)} microseconds`;
-    if (s < 1) return `${(s * 1000).toFixed(2)} milliseconds`;
-    return `${s.toFixed(3)} seconds`;
-  }
-  function describeReaction(s) {
-    if (s === null) return "";
-    if (s < 1e-6) return "superhuman, far beyond biological possibility";
-    if (s < 1e-3) return "vastly superhuman reaction";
-    if (s < 0.05) return "well beyond human (humans react in ~0.25s)";
-    if (s < 0.25) return "peak-human to enhanced reaction";
-    return "within normal human range";
-  }
-
-  const featText = reactionS !== null
-    ? `Reacted to a projectile from ${dist}${distUnit} away traveling ${projSpeed} ${speedUnit}: a reaction time of ${fmtTime(reactionS)} (${describeReaction(reactionS)}).`
-    : "";
-  function copyFeat() {
-    if (!featText) return;
-    navigator.clipboard.writeText(featText).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); });
-  }
+  const metres = amount(dist, LENGTH[distUnit]);
+  const ms = amount(speed, SPEED[speedUnit]);
+  const seconds = metres && ms ? metres / ms : null;
 
   return (
     <div className="calc-card">
       <h3 className="calc-title">Reaction Time</h3>
       <p className="calc-desc">"Dodged a bullet from X away." Calculate implied reaction speed from a dodge or block feat.</p>
-      <div className="calc-row">
-        <label className="calc-label">Distance to Projectile</label>
-        <div className="calc-input-group">
-          <input className="calc-input" type="number" value={dist} onChange={e => setDist(e.target.value)} placeholder="0" />
-          <select className="calc-unit" value={distUnit} onChange={e => setDistUnit(e.target.value)}>
-            <option value="m">m</option><option value="km">km</option><option value="ft">ft</option>
-          </select>
-        </div>
-      </div>
-      <div className="calc-row">
-        <label className="calc-label">Projectile Speed</label>
-        <div className="calc-input-group">
-          <input className="calc-input" type="number" value={projSpeed} onChange={e => setProjSpeed(e.target.value)} placeholder="0" />
-          <select className="calc-unit" value={speedUnit} onChange={e => setSpeedUnit(e.target.value)}>
-            <option value="m/s">m/s</option><option value="km/h">km/h</option><option value="mph">mph</option><option value="mach">Mach</option>
-          </select>
-        </div>
-      </div>
-      {reactionS !== null && (
+      <NumberField label="Distance to Projectile" value={dist} onChange={setDist} units={["m", "km", "ft"]} unit={distUnit} onUnit={setDistUnit} />
+      <NumberField label="Projectile Speed" value={speed} onChange={setSpeed} units={["m/s", "km/h", "mph", "Mach"]} unit={speedUnit} onUnit={setSpeedUnit} />
+      {seconds && (
         <div className="calc-result">
-          <div className="calc-result-main">{fmtTime(reactionS)}</div>
-          <div className="calc-result-sub">{describeReaction(reactionS)}</div>
-          <button className="calc-copy-btn" onClick={copyFeat}>{copied ? "Copied!" : "Copy as feat"}</button>
+          <div className="calc-result-main">{fmtTime(seconds)}</div>
+          <div className="calc-result-sub">{compareReaction(seconds)}</div>
+          <CopyFeat text={featText.reaction(metres, ms)} />
         </div>
       )}
     </div>
@@ -475,72 +221,24 @@ function ReactionTime() {
    6. DURABILITY (TANKING)
    ============================================================ */
 function Durability() {
-  const [val, setVal] = useState("");
+  const [energy, setEnergy] = useState("");
   const [unit, setUnit] = useState("J");
-  const [copied, setCopied] = useState(false);
-
-  function toJoules(v, u) {
-    const n = parseFloat(v);
-    if (isNaN(n)) return null;
-    switch (u) {
-      case "J": return n;
-      case "kJ": return n * 1e3;
-      case "MJ": return n * 1e6;
-      case "GJ": return n * 1e9;
-      case "tons_tnt": return n * 4.184e9;
-      case "kt_tnt": return n * 4.184e12;
-      case "mt_tnt": return n * 4.184e15;
-      default: return n;
-    }
-  }
-
-  const joules = toJoules(val, unit);
-  function fmtJ(j) {
-    if (j == null) return "—";
-    if (j < 1000) return `${j.toFixed(1)} J`;
-    if (j < 1e6) return `${(j / 1000).toFixed(2)} kJ`;
-    if (j < 1e9) return `${(j / 1e6).toFixed(2)} MJ`;
-    if (j < 1e12) return `${(j / 1e9).toFixed(2)} GJ`;
-    return `${j.toExponential(2)} J`;
-  }
-
-  const tier = classifyTier(joules);
-  const featText = joules != null
-    ? `Survived/tanked an attack of ${fmtJ(joules)}: a durability feat at ${tier}. (Assumes the character took the hit and kept fighting; survival of the full energy is what's being scaled.)`
-    : "";
-  function copyFeat() {
-    if (!featText) return;
-    navigator.clipboard.writeText(featText).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); });
-  }
+  const joules = amount(energy, ENERGY[unit]);
 
   return (
     <div className="calc-card">
       <h3 className="calc-title">Durability</h3>
       <p className="calc-desc">"Tanked an X-level attack and kept going." Turn an attack a character survived into a durability tier.</p>
-      <div className="calc-row">
-        <label className="calc-label">Energy Survived</label>
-        <div className="calc-input-group">
-          <input className="calc-input" type="number" value={val} onChange={e => setVal(e.target.value)} placeholder="0" />
-          <select className="calc-unit" value={unit} onChange={e => setUnit(e.target.value)}>
-            <option value="J">J</option>
-            <option value="kJ">kJ</option>
-            <option value="MJ">MJ</option>
-            <option value="GJ">GJ</option>
-            <option value="tons_tnt">tons TNT</option>
-            <option value="kt_tnt">kilotons TNT</option>
-            <option value="mt_tnt">megatons TNT</option>
-          </select>
-        </div>
-      </div>
-      {joules != null && (
+      <NumberField label="Energy Survived" value={energy} onChange={setEnergy} units={Object.keys(ENERGY)} unit={unit} onUnit={setUnit} />
+      {joules && (
         <div className="calc-result">
-          <div className="calc-result-main">{tier}</div>
-          <div className="calc-result-sub">Withstood ≈ {fmtJ(joules)}</div>
+          <div className="calc-result-main">{classifyTier(joules)}</div>
+          <div className="calc-result-sub">Withstood ≈ {fmtJoules(joules)}</div>
           <div className="calc-disclaimer">
             Durability scaling assumes the character took the full hit and survived. It doesn't
             account for dodging, blocking, intangibility, or regeneration; those are separate from raw toughness.
           </div>
-          <button className="calc-copy-btn" onClick={copyFeat}>{copied ? "Copied!" : "Copy as feat"}</button>
+          <CopyFeat text={featText.durability(joules)} />
         </div>
       )}
     </div>
@@ -557,19 +255,30 @@ const DESTRUCTION = [
   { label: "Vaporization (rock)", jcc: 25700, jm3: 2.57e10, hint: "turned to vapor" },
 ];
 
+// Every shape needs a diameter; `extra` is the second size it needs. volume(r, extra) in m³.
 const SHAPES = [
-  { key: "cone", label: "Cone (dust cloud / plume)", needs: ["D", "H"] },
-  { key: "cylinder", label: "Cylinder (column / pillar)", needs: ["D", "H"] },
-  { key: "hemisphere", label: "Hemisphere (dome blast)", needs: ["D"] },
-  { key: "sphere", label: "Sphere (fireball)", needs: ["D"] },
-  { key: "crater", label: "Crater (half-ellipsoid)", needs: ["D", "P"] },
+  { key: "cone", label: "Cone (dust cloud / plume)", extra: "Height", volume: (r, h) => (Math.PI * r ** 2 * h) / 3 },
+  { key: "cylinder", label: "Cylinder (column / pillar)", extra: "Height", volume: (r, h) => Math.PI * r ** 2 * h },
+  { key: "hemisphere", label: "Hemisphere (dome blast)", volume: (r) => (2 * Math.PI * r ** 3) / 3 },
+  { key: "sphere", label: "Sphere (fireball)", volume: (r) => (4 * Math.PI * r ** 3) / 3 },
+  { key: "crater", label: "Crater (half-ellipsoid)", extra: "Depth", volume: (r, d) => (2 * Math.PI * r ** 2 * d) / 3 },
 ];
 
-// Pure line-drawing helper for the canvas
-function drawLineOnCtx(ctx, line, color, label) {
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+const MAX_CANVAS_WIDTH = 900;
+const NO_SIZES = { Diameter: "", Height: "", Depth: "" };
+const REFERENCE_COLOR = "#00e5ff";
+const MEASURE_COLOR = "#39d353";
+
+const lineLength = (line) => Math.hypot(line.x2 - line.x1, line.y2 - line.y1);
+
+// Drawn to a size on the SCREEN: a tall picture is shown much smaller than the canvas holding
+// it, which would shrink the line and its label past reading.
+function drawLine(ctx, line, color, label) {
   const { x1, y1, x2, y2 } = line;
+  const px = ctx.canvas.width / (ctx.canvas.clientWidth || ctx.canvas.width);
   ctx.strokeStyle = color;
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 3 * px;
   ctx.beginPath();
   ctx.moveTo(x1, y1);
   ctx.lineTo(x2, y2);
@@ -577,279 +286,163 @@ function drawLineOnCtx(ctx, line, color, label) {
   ctx.fillStyle = color;
   [[x1, y1], [x2, y2]].forEach(([x, y]) => {
     ctx.beginPath();
-    ctx.arc(x, y, 5, 0, Math.PI * 2);
+    ctx.arc(x, y, 5 * px, 0, Math.PI * 2);
     ctx.fill();
   });
   if (label) {
-    const mx = (x1 + x2) / 2;
-    const my = (y1 + y2) / 2;
-    ctx.font = "bold 15px Inter, sans-serif";
-    const w = ctx.measureText(label).width;
+    ctx.font = `bold ${15 * px}px 'Inter Variable', sans-serif`;
+    const width = ctx.measureText(label).width + 12 * px;
+    // Beside the middle of the line, but never off the edge of the picture.
+    const x = Math.max(0, Math.min((x1 + x2) / 2 + 8 * px, ctx.canvas.width - width));
+    const y = Math.max(0, (y1 + y2) / 2 - 22 * px);
     ctx.fillStyle = "rgba(0,0,0,0.72)";
-    ctx.fillRect(mx + 8, my - 22, w + 12, 22);
+    ctx.fillRect(x, y, width, 22 * px);
     ctx.fillStyle = color;
-    ctx.fillText(label, mx + 14, my - 6);
+    ctx.fillText(label, x + 6 * px, y + 16 * px);
   }
-}
-
-function lengthToMeters(val, unit) {
-  const v = parseFloat(val);
-  if (isNaN(v)) return null;
-  switch (unit) {
-    case "m": return v; case "km": return v * 1000;
-    case "ft": return v * 0.3048; case "mi": return v * 1609.34;
-    default: return v;
-  }
-}
-
-function fmtLen(m) {
-  if (m == null || isNaN(m)) return "—";
-  if (m >= 1000) return `${(m / 1000).toLocaleString(undefined, { maximumFractionDigits: 2 })} km`;
-  return `${m.toLocaleString(undefined, { maximumFractionDigits: 1 })} m`;
 }
 
 function ImageFeatScaler() {
-  const [imgSrc, setImgSrc] = useState(null);
-  const [loadedTick, setLoadedTick] = useState(0);
+  const [image, setImage] = useState(null); // a loaded <img>, or null
+  const [imageError, setImageError] = useState("");
   const [mode, setMode] = useState("reference"); // 'reference' | 'measure'
 
   const [referenceLine, setReferenceLine] = useState(null);
   const [referenceLength, setReferenceLength] = useState("");
   const [refUnit, setRefUnit] = useState("m");
-  const [measureLines, setMeasureLines] = useState([]);
-  const [overrides, setOverrides] = useState({}); // { [index]: "meters string" } — manual distance override
+  // Each measurement: { line, override }, where override is a real length in meters typed by
+  // hand. It always wins over the length read from the picture.
+  const [measures, setMeasures] = useState([]);
+  const [drag, setDrag] = useState(null); // the line being drawn right now
 
-  // live drawing state
-  const [drawing, setDrawing] = useState(false);
-  const [start, setStart] = useState(null);
-  const [current, setCurrent] = useState(null);
-
-  // energy section
   const [shapeKey, setShapeKey] = useState("cone");
-  const [dimD, setDimD] = useState("");
-  const [dimH, setDimH] = useState("");
-  const [dimP, setDimP] = useState("");
+  const [sizes, setSizes] = useState(NO_SIZES);
   const [destrIdx, setDestrIdx] = useState(2); // default pulverization
-  const [copied, setCopied] = useState(false);
 
   const canvasRef = useRef(null);
-  const imgRef = useRef(null);
   const fileInputRef = useRef(null);
+  const materialId = useId();
+  const shapeId = useId();
 
-  // Load image whenever src changes
-  useEffect(() => {
-    if (!imgSrc) { imgRef.current = null; return; }
-    const im = new Image();
-    im.onload = () => { imgRef.current = im; setLoadedTick(t => t + 1); };
-    im.src = imgSrc;
-  }, [imgSrc]);
-
-  // Size the canvas to fit the loaded image
+  // Size the canvas to a newly loaded picture.
   useEffect(() => {
     const c = canvasRef.current;
-    const im = imgRef.current;
-    if (!c || !im) return;
-    const maxW = 900;
-    const scale = Math.min(1, maxW / im.naturalWidth);
-    c.width = Math.round(im.naturalWidth * scale);
-    c.height = Math.round(im.naturalHeight * scale);
-  }, [loadedTick]);
+    if (!c || !image) return;
+    const scale = Math.min(1, MAX_CANVAS_WIDTH / image.naturalWidth);
+    c.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    c.height = Math.max(1, Math.round(image.naturalHeight * scale));
+  }, [image]);
 
   // Redraw everything whenever anything visual changes
   useEffect(() => {
     const c = canvasRef.current;
-    const im = imgRef.current;
-    if (!c) return;
+    if (!c || !image) return;
     const ctx = c.getContext("2d");
     ctx.clearRect(0, 0, c.width, c.height);
-    if (im) ctx.drawImage(im, 0, 0, c.width, c.height);
-    if (referenceLine) {
-      const lbl = referenceLength ? `REF: ${referenceLength}${refUnit}` : "REF";
-      drawLineOnCtx(ctx, referenceLine, "#00e5ff", lbl);
-    }
-    measureLines.forEach((ln, i) => drawLineOnCtx(ctx, ln, "#39d353", `M${i + 1}`));
-    if (drawing && start && current) {
-      drawLineOnCtx(ctx, { x1: start.x, y1: start.y, x2: current.x, y2: current.y },
-        mode === "reference" ? "#00e5ff" : "#39d353", null);
-    }
-  }, [loadedTick, referenceLine, referenceLength, refUnit, measureLines, drawing, start, current, mode]);
+    ctx.drawImage(image, 0, 0, c.width, c.height);
+    if (referenceLine) drawLine(ctx, referenceLine, REFERENCE_COLOR, referenceLength ? `REF: ${referenceLength}${refUnit}` : "REF");
+    measures.forEach((m, i) => drawLine(ctx, m.line, MEASURE_COLOR, `M${i + 1}`));
+    if (drag) drawLine(ctx, drag, mode === "reference" ? REFERENCE_COLOR : MEASURE_COLOR);
+  }, [image, referenceLine, referenceLength, refUnit, measures, drag, mode]);
 
-  function getCoords(e) {
+  // Where the pointer is on the picture, kept inside it when a drag runs past the edge.
+  function pointAt(e) {
     const c = canvasRef.current;
     const rect = c.getBoundingClientRect();
-    const sx = c.width / rect.width;
-    const sy = c.height / rect.height;
-    return { x: (e.clientX - rect.left) * sx, y: (e.clientY - rect.top) * sy };
+    const within = (v, max) => Math.max(0, Math.min(v, max));
+    return {
+      x: within(((e.clientX - rect.left) * c.width) / rect.width, c.width),
+      y: within(((e.clientY - rect.top) * c.height) / rect.height, c.height),
+    };
   }
 
   function handlePointerDown(e) {
-    if (!imgRef.current) return;
+    // One line at a time: ignore a second finger and the right mouse button.
+    if (!e.isPrimary || e.button !== 0) return;
     e.preventDefault();
-    const p = getCoords(e);
-    setStart(p); setCurrent(p); setDrawing(true);
-    try { canvasRef.current.setPointerCapture(e.pointerId); } catch (err) {}
+    const { x, y } = pointAt(e);
+    setDrag({ x1: x, y1: y, x2: x, y2: y });
+    try { canvasRef.current.setPointerCapture(e.pointerId); } catch { /* the drag still works inside the canvas */ }
   }
   function handlePointerMove(e) {
-    if (!drawing) return;
+    if (!drag || !e.isPrimary) return;
     e.preventDefault();
-    setCurrent(getCoords(e));
+    const { x, y } = pointAt(e);
+    setDrag({ ...drag, x2: x, y2: y });
   }
   function handlePointerUp(e) {
-    if (!drawing) return;
+    if (!drag || !e.isPrimary) return;
     e.preventDefault();
-    const end = getCoords(e);
-    const s = start;
-    setDrawing(false);
-    if (!s) { setStart(null); setCurrent(null); return; }
-    const len = Math.hypot(end.x - s.x, end.y - s.y);
-    if (len < 4) { setStart(null); setCurrent(null); return; }
-    const line = { x1: s.x, y1: s.y, x2: end.x, y2: end.y };
+    const { x, y } = pointAt(e);
+    const line = { ...drag, x2: x, y2: y };
+    setDrag(null);
+    if (lineLength(line) < 4) return; // a stray click, not a line
     if (mode === "reference") setReferenceLine(line);
-    else setMeasureLines(prev => [...prev, line]);
-    setStart(null); setCurrent(null);
+    else setMeasures((prev) => [...prev, { line, override: "" }]);
+  }
+
+  // Back to a blank tool, showing `next` (a loaded picture, or null for the upload box).
+  function startWith(next) {
+    setImage(next);
+    setImageError("");
+    setReferenceLine(null);
+    setReferenceLength("");
+    setMeasures([]);
+    setDrag(null);
+    setMode("reference");
+    setSizes(NO_SIZES);
   }
 
   function handleFile(e) {
     const file = e.target.files?.[0];
+    e.target.value = ""; // so picking the same file again after a problem still counts
     if (!file) return;
-    if (file.size > 8 * 1024 * 1024) { alert("Image too large. Max 8MB."); return; }
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      // reset everything for the new image
-      setReferenceLine(null);
-      setMeasureLines([]);
-      setOverrides({});
-      setReferenceLength("");
-      setMode("reference");
-      setDimD(""); setDimH(""); setDimP("");
-      setImgSrc(ev.target.result);
-    };
-    reader.readAsDataURL(file);
+    if (file.size > MAX_IMAGE_BYTES) { setImageError("That image is too large. Use one under 8 MB."); return; }
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); startWith(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); setImageError("That image couldn't be opened. Try a different PNG, JPG or WebP."); };
+    img.src = url;
   }
 
-  function resetImage() {
-    setImgSrc(null);
-    imgRef.current = null;
-    setReferenceLine(null);
-    setMeasureLines([]);
-    setOverrides({});
-    setReferenceLength("");
-    setMode("reference");
-    setDimD(""); setDimH(""); setDimP("");
-  }
-
+  // Undo the most recent thing: a measurement first (if any), otherwise the reference line.
   function undoLast() {
-    // Undo the most recent thing: a measurement first (if any), otherwise the reference line.
-    if (measureLines.length > 0) {
-      const lastIdx = measureLines.length - 1;
-      setMeasureLines(prev => prev.slice(0, -1));
-      setOverrides(prev => { const n = { ...prev }; delete n[lastIdx]; return n; });
-    } else if (referenceLine) {
-      setReferenceLine(null);
-    }
+    if (measures.length > 0) setMeasures(measures.slice(0, -1));
+    else setReferenceLine(null);
   }
 
-  function deleteMeasurement(index) {
-    setMeasureLines(prev => prev.filter((_, i) => i !== index));
-    // Reindex overrides so they stay attached to the right lines after removal.
-    setOverrides(prev => {
-      const next = {};
-      Object.keys(prev).forEach(k => {
-        const ki = Number(k);
-        if (ki < index) next[ki] = prev[k];
-        else if (ki > index) next[ki - 1] = prev[k];
-        // ki === index is dropped
-      });
-      return next;
-    });
-  }
-
-  function setOverride(index, value) {
-    setOverrides(prev => {
-      const next = { ...prev };
-      if (value === "" || value == null) delete next[index];
-      else next[index] = value;
-      return next;
-    });
-  }
-
-  // Ctrl+Z / Cmd+Z to undo the last drawn line (only while an image is loaded)
+  // Ctrl+Z / Cmd+Z does the same, except while typing, where it belongs to the text box.
+  const onKeyDown = useEffectEvent((e) => {
+    if (!image || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "z") return;
+    if (e.target.closest?.("input, textarea")) return;
+    e.preventDefault();
+    undoLast();
+  });
   useEffect(() => {
-    function onKeyDown(e) {
-      if ((e.ctrlKey || e.metaKey) && (e.key === "z" || e.key === "Z")) {
-        if (!imgRef.current) return;
-        // don't hijack undo while typing in an input/textarea
-        const tag = (e.target.tagName || "").toLowerCase();
-        if (tag === "input" || tag === "textarea" || e.target.isContentEditable) return;
-        e.preventDefault();
-        if (measureLines.length > 0) {
-          const lastIdx = measureLines.length - 1;
-          setMeasureLines(prev => prev.slice(0, -1));
-          setOverrides(prev => { const n = { ...prev }; delete n[lastIdx]; return n; });
-        } else if (referenceLine) {
-          setReferenceLine(null);
-        }
-      }
-    }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [measureLines, referenceLine]);
+  }, []);
+
+  function setOverride(index, override) {
+    setMeasures((prev) => prev.map((m, i) => (i === index ? { ...m, override } : m)));
+  }
 
   // ---- derived scaling ----
-  const refLenM = lengthToMeters(referenceLength, refUnit);
-  const refPx = referenceLine
-    ? Math.hypot(referenceLine.x2 - referenceLine.x1, referenceLine.y2 - referenceLine.y1)
-    : null;
-  const metersPerPixel = (refLenM && refPx) ? refLenM / refPx : null;
-
-  const measurements = measureLines.map((ln, i) => {
-    // A manual override (in meters) always wins over the pixel-derived value.
-    const ov = parseFloat(overrides[i]);
-    if (!isNaN(ov)) return ov;
-    const px = Math.hypot(ln.x2 - ln.x1, ln.y2 - ln.y1);
-    return metersPerPixel ? px * metersPerPixel : null;
-  });
+  const refMetres = amount(referenceLength, LENGTH[refUnit]);
+  const metresPerPixel = refMetres && referenceLine ? refMetres / lineLength(referenceLine) : null;
 
   // ---- energy ----
-  const shape = SHAPES.find(s => s.key === shapeKey);
-  const D = parseFloat(dimD);
-  const H = parseFloat(dimH);
-  const P = parseFloat(dimP);
-
-  function computeVolume() {
-    const r = (!isNaN(D)) ? D / 2 : null;
-    switch (shapeKey) {
-      case "sphere": return (r != null) ? (4 / 3) * Math.PI * r ** 3 : null;
-      case "hemisphere": return (r != null) ? (2 / 3) * Math.PI * r ** 3 : null;
-      case "cylinder": return (r != null && !isNaN(H)) ? Math.PI * r ** 2 * H : null;
-      case "cone": return (r != null && !isNaN(H)) ? (1 / 3) * Math.PI * r ** 2 * H : null;
-      case "crater": return (r != null && !isNaN(P)) ? (2 / 3) * Math.PI * r ** 2 * P : null;
-      default: return null;
-    }
-  }
-  const volume = computeVolume();
+  const shape = SHAPES.find((s) => s.key === shapeKey);
+  const needs = ["Diameter", shape.extra].filter(Boolean);
+  const across = amount(sizes.Diameter);
+  const extra = shape.extra ? amount(sizes[shape.extra]) : null;
+  const volume = across && (extra || !shape.extra) ? shape.volume(across / 2, extra) : null;
   const destruction = DESTRUCTION[destrIdx];
-  const energy = (volume != null && volume > 0) ? volume * destruction.jm3 : null;
-  const tier = energy != null ? classifyTier(energy) : "";
+  const energy = volume ? volume * destruction.jm3 : null;
 
-  function fmtVol(v) {
-    if (v == null) return "—";
-    if (v < 1e6) return `${v.toLocaleString(undefined, { maximumFractionDigits: 1 })} m³`;
-    return `${v.toExponential(2)} m³`;
-  }
-
-  const dimsText = [
-    !isNaN(D) ? `${fmtLen(D)} across` : null,
-    (shape.needs.includes("H") && !isNaN(H)) ? `${fmtLen(H)} tall` : null,
-    (shape.needs.includes("P") && !isNaN(P)) ? `${fmtLen(P)} deep` : null,
-  ].filter(Boolean).join(", ");
-
-  const featText = energy != null
-    ? `Feat scaled from imagery: assuming a ${shape.label.split("(")[0].trim().toLowerCase()} roughly ${dimsText}, the affected volume is ~${fmtVol(volume)}. At ${destruction.label} (${destruction.jcc} J/cc), that is ~${fmtJoulesShared(energy)} of energy: ${tier}. (Scaling estimate; assumes idealized geometry and uniform material.)`
-    : "";
-  function copyFeat() {
-    if (!featText) return;
-    navigator.clipboard.writeText(featText).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); });
+  function describeFeat() {
+    const second = shape.extra ? `, ${fmtLength(extra)} ${shape.extra === "Height" ? "tall" : "deep"}` : "";
+    return featText.image(`${shape.key === "crater" ? "Crater" : "Blast"} ${fmtLength(across)} across${second}`, energy);
   }
 
   return (
@@ -863,7 +456,7 @@ function ImageFeatScaler() {
 
       <ol className="scaler-steps">
         <li><strong>Upload</strong> a screenshot or panel of the feat.</li>
-        <li><strong>Set Reference:</strong> draw a line over something of known size (a person ≈ 1.8 m, a door ≈ 2 m) and type its real length.</li>
+        <li><strong>Set reference:</strong> draw a line over something of known size (a person ≈ 1.8 m, a door ≈ 2 m) and type its real length.</li>
         <li><strong>Measure:</strong> draw lines on the feat itself (height, diameter, depth).</li>
         <li><strong>Scale it:</strong> pick a shape + material to get the energy.</li>
       </ol>
@@ -875,35 +468,37 @@ function ImageFeatScaler() {
         perspective. For accurate feats, use a reference that's right next to (or inside) what you're measuring.
       </div>
 
-      {!imgSrc && (
-        <div className="scaler-dropzone" onClick={() => fileInputRef.current?.click()}>
-          <div className="dropzone-text">Click to upload a feat image</div>
-          <div className="dropzone-sub">PNG, JPG or WEBP, up to 8MB. It stays on your device.</div>
+      {!image && (
+        <>
+          <button type="button" className="scaler-dropzone" onClick={() => fileInputRef.current?.click()}>
+            <span className="dropzone-text">Click to upload a feat image</span>
+            <span className="dropzone-sub">PNG, JPG or WebP, up to 8 MB. It stays on your device.</span>
+          </button>
           <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif"
-                 onChange={handleFile} style={{ display: "none" }} />
-        </div>
+                 aria-label="Upload a feat image" onChange={handleFile} hidden />
+          {imageError && <p className="field-note" role="alert">{imageError}</p>}
+        </>
       )}
 
-      {imgSrc && (
+      {image && (
         <>
           <div className="scaler-toolbar">
             <div className="scaler-mode-group">
-              <button
-                className={`scaler-mode-btn ${mode === "reference" ? "active" : ""}`}
-                onClick={() => setMode("reference")}
-              >
-                1. Set reference
-              </button>
-              <button
-                className={`scaler-mode-btn ${mode === "measure" ? "active" : ""}`}
-                onClick={() => setMode("measure")}
-              >
-                2. Measure
-              </button>
+              {[["reference", "1. Set reference"], ["measure", "2. Measure"]].map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  className={`scaler-mode-btn ${mode === key ? "active" : ""}`}
+                  aria-pressed={mode === key}
+                  onClick={() => setMode(key)}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
             <div className="scaler-actions">
-              <button className="scaler-btn" onClick={undoLast} title="Undo last line (Ctrl+Z)">↶ Undo last</button>
-              <button className="scaler-btn" onClick={resetImage}>New image</button>
+              <button type="button" className="scaler-btn" onClick={undoLast} disabled={!referenceLine && measures.length === 0} title="Undo last line (Ctrl+Z)">↶ Undo last</button>
+              <button type="button" className="scaler-btn" onClick={() => startWith(null)}>New image</button>
             </div>
           </div>
 
@@ -920,59 +515,52 @@ function ImageFeatScaler() {
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
+              onPointerCancel={() => setDrag(null)}
             />
           </div>
 
           <div className="scaler-ref-row">
-            <label className="calc-label">Reference real length</label>
-            <div className="calc-input-group">
-              <input
-                className="calc-input"
-                type="number"
-                value={referenceLength}
-                onChange={e => setReferenceLength(e.target.value)}
-                placeholder="e.g. 1.8"
-              />
-              <select className="calc-unit" value={refUnit} onChange={e => setRefUnit(e.target.value)}>
-                <option value="m">m</option><option value="km">km</option>
-                <option value="ft">ft</option><option value="mi">mi</option>
-              </select>
-            </div>
+            <NumberField
+              label="Reference real length"
+              value={referenceLength}
+              onChange={setReferenceLength}
+              units={Object.keys(LENGTH)}
+              unit={refUnit}
+              onUnit={setRefUnit}
+              placeholder="e.g. 1.8"
+            />
             <div className="scaler-scale-status">
-              {referenceLine
-                ? (metersPerPixel
-                    ? `Scale set: 1 pixel ≈ ${metersPerPixel.toLocaleString(undefined, { maximumFractionDigits: 3 })} m`
-                    : "Reference line drawn. Now enter its real length above.")
-                : "No reference line yet. Switch to \"Set Reference\" and draw one."}
+              {!referenceLine && "No reference line yet. Choose \"1. Set reference\" and draw one."}
+              {referenceLine && (metresPerPixel
+                ? `Scale set: 1 pixel ≈ ${fmtLength(metresPerPixel)}`
+                : "Reference line drawn. Now enter its real length above.")}
             </div>
           </div>
 
-          {measureLines.length > 0 && (
+          {measures.length > 0 && (
             <div className="measure-chips">
-              {measureLines.map((ln, i) => {
-                const hasValue = measurements[i] != null;
-                const isOverridden = !isNaN(parseFloat(overrides[i]));
+              {measures.map(({ line, override }, i) => {
+                const typed = amount(override);
+                const metres = typed ?? (metresPerPixel && lineLength(line) * metresPerPixel);
                 return (
                   <div key={i} className="measure-chip">
                     <div className="chip-top">
                       <span className="chip-name">M{i + 1}</span>
                       <span className="chip-value">
-                        {hasValue ? fmtLen(measurements[i]) : "set reference or type a value"}
-                        {isOverridden && <span className="chip-manual-tag">manual</span>}
+                        {metres ? fmtLength(metres) : "set reference or type a value"}
+                        {typed && <span className="chip-manual-tag">manual</span>}
                       </span>
-                      {hasValue && (
+                      {metres && (
                         <span className="chip-assign">
-                          {shape.needs.includes("D") &&
-                            <button onClick={() => setDimD(String(Math.round(measurements[i] * 100) / 100))}>→ Diameter</button>}
-                          {shape.needs.includes("H") &&
-                            <button onClick={() => setDimH(String(Math.round(measurements[i] * 100) / 100))}>→ Height</button>}
-                          {shape.needs.includes("P") &&
-                            <button onClick={() => setDimP(String(Math.round(measurements[i] * 100) / 100))}>→ Depth</button>}
+                          {needs.map((size) => (
+                            <button key={size} type="button" onClick={() => setSizes({ ...sizes, [size]: String(Number(metres.toPrecision(6))) })}>→ {size}</button>
+                          ))}
                         </span>
                       )}
                       <button
+                        type="button"
                         className="chip-delete"
-                        onClick={() => deleteMeasurement(i)}
+                        onClick={() => setMeasures(measures.filter((_, n) => n !== i))}
                         aria-label={`Delete measurement ${i + 1}`}
                         title="Delete this measurement"
                       >×</button>
@@ -982,12 +570,15 @@ function ImageFeatScaler() {
                       <input
                         className="chip-override-input"
                         type="number"
-                        value={overrides[i] || ""}
-                        onChange={e => setOverride(i, e.target.value)}
-                        placeholder={metersPerPixel ? "use measured" : "type real meters"}
+                        min="0"
+                        step="any"
+                        aria-label={`Real length of measurement ${i + 1} in meters`}
+                        value={override}
+                        onChange={(e) => setOverride(i, e.target.value)}
+                        placeholder={metresPerPixel ? "use measured" : "type real meters"}
                       />
-                      {isOverridden && (
-                        <button className="chip-override-clear" onClick={() => setOverride(i, "")} title="Clear override, use measured value">↺</button>
+                      {override && (
+                        <button type="button" className="chip-override-clear" onClick={() => setOverride(i, "")} aria-label={`Use the measured length for measurement ${i + 1}`} title="Clear override, use measured value">↺</button>
                       )}
                     </div>
                   </div>
@@ -1000,57 +591,44 @@ function ImageFeatScaler() {
           <div className="scaler-energy">
             <div className="scaler-energy-title">Scale to Energy</div>
             <p className="scaler-energy-note">
-              Fill these in by measuring on the image above (use the <strong>→ Diameter / → Height / → Depth</strong>
+              Fill these in by measuring on the image above (use the <strong>→ Diameter</strong> style
               buttons on each measurement), or just type the values directly if you already know the real
               size from a databook, wiki, or stated figure.
             </p>
 
             <div className="calc-row">
-              <label className="calc-label">Feat shape</label>
-              <select className="calc-unit calc-unit-full" value={shapeKey} onChange={e => setShapeKey(e.target.value)}>
-                {SHAPES.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
+              <label className="calc-label" htmlFor={shapeId}>Feat shape</label>
+              <select id={shapeId} className="calc-unit calc-unit-full" value={shapeKey} onChange={(e) => setShapeKey(e.target.value)}>
+                {SHAPES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
               </select>
             </div>
 
             <div className="scaler-dim-grid">
-              <div className="calc-row">
-                <label className="calc-label">Diameter (m)</label>
-                <input className="calc-input" type="number" value={dimD} onChange={e => setDimD(e.target.value)} placeholder="0" />
-              </div>
-              {shape.needs.includes("H") && (
-                <div className="calc-row">
-                  <label className="calc-label">Height (m)</label>
-                  <input className="calc-input" type="number" value={dimH} onChange={e => setDimH(e.target.value)} placeholder="0" />
-                </div>
-              )}
-              {shape.needs.includes("P") && (
-                <div className="calc-row">
-                  <label className="calc-label">Depth (m)</label>
-                  <input className="calc-input" type="number" value={dimP} onChange={e => setDimP(e.target.value)} placeholder="0" />
-                </div>
-              )}
+              {needs.map((size) => (
+                <NumberField key={size} label={`${size} (m)`} value={sizes[size]} onChange={(value) => setSizes({ ...sizes, [size]: value })} />
+              ))}
             </div>
 
             <div className="calc-row">
-              <label className="calc-label">Material / destruction type</label>
-              <select className="calc-unit calc-unit-full" value={destrIdx} onChange={e => setDestrIdx(Number(e.target.value))}>
+              <label className="calc-label" htmlFor={materialId}>Material / destruction type</label>
+              <select id={materialId} className="calc-unit calc-unit-full" value={destrIdx} onChange={(e) => setDestrIdx(Number(e.target.value))}>
                 {DESTRUCTION.map((d, i) => (
-                  <option key={i} value={i}>{d.label} ({d.jcc} J/cc): {d.hint}</option>
+                  <option key={d.label} value={i}>{d.label} ({d.jcc} J/cc): {d.hint}</option>
                 ))}
               </select>
             </div>
 
-            {energy != null && (
+            {energy && (
               <div className="calc-result">
-                <div className="calc-result-main">{fmtJoulesShared(energy)}</div>
+                <div className="calc-result-main">{fmtJoules(energy)}</div>
                 <div className="calc-result-sub">
-                  Volume ≈ {fmtVol(volume)} · <strong>{tier}</strong>
+                  Volume ≈ {fmtNumber(volume)} m³ · <strong>{classifyTier(energy)}</strong>
                 </div>
                 <div className="calc-disclaimer">
                   Scaling estimate only. Assumes idealized geometry and uniform material, and measures
                   demonstrated energy, not durability, delivery, or hax. Reference accuracy decides everything.
                 </div>
-                <button className="calc-copy-btn" onClick={copyFeat}>{copied ? "Copied!" : "Copy as feat"}</button>
+                <CopyFeat text={describeFeat()} />
               </div>
             )}
           </div>
