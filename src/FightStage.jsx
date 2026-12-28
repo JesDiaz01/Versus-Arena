@@ -12,8 +12,15 @@ const OUTLINES = { one: "/presets/gojo.webp", two: "/presets/sukuna.webp" };
 function StagePhoto({ side, url, adjust, onFail }) {
   // Remembers WHICH url failed, so a new one gets its own chance to load.
   const [failedUrl, setFailedUrl] = useState(null);
+  // Width over height, known once a picture has loaded. Tall ones are framed by it, so a
+  // picture stays hidden until then instead of jumping into place.
+  const [loaded, setLoaded] = useState({ url: null, aspect: null });
   const a = adjust || DEFAULT_ADJUST;
   const usable = url && url !== failedUrl;
+  const aspect = loaded.url === url ? loaded.aspect : null;
+  // A tall picture is a whole figure, with the head at the very top: the same setting starts
+  // higher up there, and still reaches all the way down.
+  const y = aspect && aspect < 0.72 ? 100 * (a.y / 100) ** 1.6 : a.y;
 
   function handleError() {
     setFailedUrl(url);
@@ -29,10 +36,13 @@ function StagePhoto({ side, url, adjust, onFail }) {
           alt=""
           referrerPolicy="no-referrer"
           onError={handleError}
+          onLoad={(e) => setLoaded({ url, aspect: e.currentTarget.naturalWidth / e.currentTarget.naturalHeight || 1 })}
           style={{
-            objectPosition: `${a.x}% ${a.y}%`,
+            ...(aspect ? { "--aspect": aspect } : { opacity: 0, animation: "none" }),
+            "--x": a.x / 100,
+            objectPosition: `${a.x}% ${y}%`,
             transform: `scale(${a.zoom})`,
-            transformOrigin: `${a.x}% ${a.y}%`,
+            transformOrigin: `${a.x}% ${y}%`,
           }}
         />
       ) : (

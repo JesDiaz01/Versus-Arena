@@ -71,10 +71,23 @@
 .stage-vs span { display: block; transform: skewX(13deg); }
 
 /* Pictures */
-.stage-photo { position: absolute; top: 0; bottom: 0; transition: filter 0.6s, opacity 0.6s; }
+.stage-photo { container-type: size; position: absolute; top: 0; bottom: 0; transition: filter 0.6s, opacity 0.6s; }
 .one .stage-photo { left: 0; width: calc(var(--split) + var(--slant)); }
 .two .stage-photo { right: 0; width: calc(100% - var(--split) + var(--slant)); }
-.stage-photo img { width: 100%; height: 100%; display: block; object-fit: cover; animation: photoIn 0.45s ease-out; }
+/* A picture fills its half, but is never drawn taller than 1.6 times the stage: a full figure
+   would show nothing but its chest. What that leaves free at the sides is faded into. */
+.stage-photo img {
+  --width: min(100cqw, 160cqh * var(--aspect, 9));
+  --free: calc(100cqw - var(--width));
+  --fade: min(var(--free), 3.5rem);
+  width: var(--width);
+  height: 100%;
+  margin-left: calc(var(--free) * var(--x, 0.5));
+  display: block;
+  object-fit: cover;
+  mask-image: linear-gradient(to right, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent);
+  animation: photoIn 0.45s ease-out;
+}
 .stage-photo.empty img { object-position: 50% 12%; filter: brightness(0); opacity: 0.07; }
 .two .stage-photo.empty img { filter: brightness(0) invert(1); opacity: 0.09; }
 .one.loser .stage-photo { filter: grayscale(1); opacity: 0.5; }
@@ -345,6 +358,8 @@
   .stage-vs { left: 50%; top: var(--split); font-size: 1.15rem; padding: 0.2rem 0.65rem; }
   .one .stage-photo { width: 100%; bottom: auto; height: calc(var(--split) + var(--slant)); }
   .two .stage-photo { width: 100%; top: auto; height: calc(100% - var(--split) + var(--slant)); }
+  /* Beside the VS in the middle of the seam, not with the head behind it. */
+  .two .stage-photo img { margin-left: calc(var(--free) * min(1, var(--x, 0.5) * 1.6)); }
   .stage-half::after { inset: auto 0 0; }
   .one::after { bottom: calc(100% - var(--split) - var(--slant)); height: 190px; }
   .two::after { height: 190px; }
