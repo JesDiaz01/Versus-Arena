@@ -41,7 +41,7 @@ export default function NavBar({ onNavigate, active }) {
       <div className="nav-inner">
         <a className="logo" href="#" onClick={go("home")}>Versus <span>Arena</span></a>
         <ul className="nav-links">{items}</ul>
-        <a className="nav-cta" href="#" aria-current={active === "signup" ? "page" : undefined} onClick={go("signup")}>
+        <a className="nav-cta" href="#" aria-current={active === "signup" ? "page" : undefined} onClick={go(user ? "account" : "signup")}>
           {user ? "Account" : "Sign up free"}
         </a>
         <Popover.Root open={menuOpen} onOpenChange={setMenuOpen}>

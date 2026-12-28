@@ -108,6 +108,12 @@
 .two .stage-name-input, .two .stage-universe-input { border-color: rgba(247,243,234,0.6); }
 .two input:focus { border-color: var(--gold-bright); box-shadow: 0 2px 0 var(--gold-bright); }
 .stage-note { font-size: 0.78rem; min-height: 1.2rem; margin-top: 0.4rem; line-height: 1.2rem; }
+.stage-note.missing { font-size: 0.88rem; font-weight: 600; color: var(--danger); }
+.two .stage-note.missing { color: #FFB4A8; }
+.stage input[aria-invalid] { border-color: var(--danger); }
+.stage input[aria-invalid]:focus { box-shadow: 0 2px 0 var(--danger); }
+.two input[aria-invalid] { border-color: #FFB4A8; }
+.two input[aria-invalid]:focus { box-shadow: 0 2px 0 #FFB4A8; }
 
 .stage-tool {
   display: inline-flex;

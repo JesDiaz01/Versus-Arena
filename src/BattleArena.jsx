@@ -25,12 +25,13 @@ const BLOCKED_WORDING = "Please use appropriate wording.";
 const SLOW_AFTER_MS = 40000;
 
 // One fighter's half of the stage while the fight is being set up.
-function FighterEntry({ slot, fighter, picture, failedImage, onChange }) {
+function FighterEntry({ slot, fighter, picture, failedImage, nameMissing, onChange }) {
   const which = slot === 1 ? "one" : "two";
   const { name, universe, image, adjust } = fighter;
   const pictureFailed = Boolean(picture.imageUrl) && picture.imageUrl === failedImage;
   let note = null;
-  if (checkClientBlocked(name) || checkClientBlocked(universe)) note = BLOCKED_WORDING;
+  if (nameMissing) note = `Name fighter ${which} to start the battle.`;
+  else if (checkClientBlocked(name) || checkClientBlocked(universe)) note = BLOCKED_WORDING;
   else if (pictureFailed && image) note = "That picture wouldn't load. Try a different link.";
   else if (name.trim() && !universe.trim()) note = "Add the series so the judge picks the right one.";
 
@@ -51,6 +52,8 @@ function FighterEntry({ slot, fighter, picture, failedImage, onChange }) {
         name={`fighter${slot}Name`}
         aria-label={`Fighter ${which} name`}
         placeholder={slot === 1 ? "Name a fighter" : "Name a rival"}
+        aria-invalid={nameMissing || undefined}
+        aria-describedby={`fighter-${slot}-note`}
         value={name}
         onChange={(e) => onChange({ name: e.target.value, adjust: DEFAULT_ADJUST })}
         maxLength={NAME_LIMIT}
@@ -69,7 +72,7 @@ function FighterEntry({ slot, fighter, picture, failedImage, onChange }) {
         autoComplete="off"
         spellCheck={false}
       />
-      <p className="stage-note" aria-live="polite">{note || (picture.loading ? "Finding a picture" : "")}</p>
+      <p className={"stage-note" + (nameMissing ? " missing" : "")} id={`fighter-${slot}-note`} aria-live="polite">{note || (picture.loading ? "Finding a picture" : "")}</p>
     </>
   );
 }
@@ -96,6 +99,8 @@ export default function BattleArena({ setup, onSetup }) {
   const { session } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  // True after Simulate was pressed with a name missing: each empty side then says so.
+  const [namesAsked, setNamesAsked] = useState(false);
   // The verdict on screen: { result, fighters, settings, preset }, frozen as it was fought.
   const [fight, setFight] = useState(null);
   // The battle request in flight, so cancelling drops THAT request and nothing else. (The
@@ -137,8 +142,9 @@ export default function BattleArena({ setup, onSetup }) {
     const fighters = setup.fighters.map((f) => withDraft({ ...f, name: f.name.trim() }));
     const { settings } = setup;
     const missing = fighters.findIndex((f) => !f.name);
+    setNamesAsked(missing !== -1);
     if (missing !== -1) {
-      setError("Name both fighters first.");
+      setError("");
       document.getElementById(`fighter-${missing + 1}-name`)?.focus();
       return;
     }
@@ -187,6 +193,7 @@ export default function BattleArena({ setup, onSetup }) {
 
   function openPreset(preset) {
     setError("");
+    setNamesAsked(false);
     setFight({ result: preset.verdict, fighters: preset.fighters, preset: true });
   }
 
@@ -226,6 +233,7 @@ export default function BattleArena({ setup, onSetup }) {
           fighter={fighter}
           picture={picture}
           failedImage={failedImages[slot - 1]}
+          nameMissing={namesAsked && !fighter.name.trim()}
           onChange={(patch) => updateFighter(slot, patch)}
         />
       ),

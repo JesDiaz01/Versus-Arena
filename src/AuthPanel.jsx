@@ -64,10 +64,11 @@ function looksLikeEmail(v) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 }
 
-export default function AuthPanel({ onViewBattles }) {
+// initialMode: the tab the form opens on, "signin" (default) or "signup".
+export default function AuthPanel({ initialMode = "signin", onViewBattles }) {
   const { session, user, loading, recovery, clearRecovery, linkError, clearLinkError } = useAuth();
 
-  const [mode, setMode] = useState("signin"); // "signin" | "signup" | "forgot"
+  const [mode, setMode] = useState(initialMode); // "signin" | "signup" | "forgot"
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
