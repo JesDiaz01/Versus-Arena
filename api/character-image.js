@@ -136,13 +136,13 @@ function budgetSpent(ctx) {
 // Single bounded fetch: honors the per-request timeout AND the overall deadline,
 // whichever is sooner. Returns parsed JSON, or null on timeout/error/spent budget --
 // every caller already treats null as "nothing found", so no error paths change.
-async function fetchJson(url, ctx) {
+async function fetchJson(url, ctx, headers) {
   if (budgetSpent(ctx)) return null;
   const remaining = ctx.deadline - Date.now();
   const timeout = Math.min(FETCH_TIMEOUT_MS, remaining);
   if (timeout <= 0) return null;
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(timeout) });
+    const res = await fetch(url, { headers, signal: AbortSignal.timeout(timeout) });
     if (!res.ok) return null;
     return await res.json();
   } catch {
@@ -347,8 +347,11 @@ async function fetchFromFandom(wikiName, query, nameForMatch, ctx) {
 
 // ---- Wikipedia ----
 //
-// It answers an unidentified server only about ten times a minute, so every lookup here is
-// a single request that brings back descriptions and pictures together.
+// It answers a server that says who it is about 200 times a minute, and any other only ten:
+// https://www.mediawiki.org/wiki/Wikimedia_APIs/Rate_limits. Every lookup here is still a
+// single request that brings back descriptions and pictures together.
+const WIKIPEDIA_HEADERS = { "User-Agent": "VersusArena/1.0 (https://www.versusarena.app)" };
+
 async function queryWikipedia(params, ctx) {
   const query = new URLSearchParams({
     action: "query", format: "json", formatversion: "2", redirects: "1",
@@ -357,7 +360,7 @@ async function queryWikipedia(params, ctx) {
     piprop: "thumbnail", pithumbsize: "800", pilicense: "any", pilimit: "8",
     ...params,
   });
-  const data = await fetchJson(`https://en.wikipedia.org/w/api.php?${query}`, ctx);
+  const data = await fetchJson(`https://en.wikipedia.org/w/api.php?${query}`, ctx, WIKIPEDIA_HEADERS);
   return (data?.query?.pages || [])
     .filter((page) => !page.missing)
     .sort((a, b) => (a.index || 0) - (b.index || 0))
