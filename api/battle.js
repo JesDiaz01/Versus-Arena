@@ -37,7 +37,7 @@ const REQUEST_SETTINGS = MODEL_SETTINGS[MODEL] || { headers: {}, body: { max_tok
 
 // Read-through cache: identical battle inputs return the stored verdict instead of
 // re-running the two Anthropic calls. Bump this string to invalidate all cached verdicts.
-const CACHE_VERSION = "v7";
+const CACHE_VERSION = "v8";
 
 // Authored-verdict lookup: a hand-written verdict served for a marquee matchup at matching
 // dropdowns with EMPTY granted-abilities, regardless of fighter order. Bump to invalidate.
@@ -200,10 +200,10 @@ function buildPrompt(fa, ua, claimsBlockA, fb, ub, claimsBlockB, hasClaims, batt
   // What the Depth dropdown actually changes. Kept inside this function because
   // scripts/measure-order.mjs lifts buildPrompt out of this file on its own.
   const length = {
-    "Quick Verdict": "5-7 sentences in one paragraph",
-    "Detailed Analysis": "10-14 sentences across 2-3 paragraphs",
-    "Deep Dive": "18-24 sentences across 4-5 paragraphs",
-  }[depth] || "5-7 sentences in one paragraph";
+    "Quick Verdict": "an explanation of 7-9 sentences across 2 paragraphs, then a finish of 2-3 sentences",
+    "Detailed Analysis": "an explanation of 12-16 sentences across 3-4 paragraphs, then a finish of 2-3 sentences",
+    "Deep Dive": "an explanation of 20-25 sentences across 5 paragraphs, then a finish of 3-4 sentences",
+  }[depth] || "an explanation of 7-9 sentences across 2 paragraphs, then a finish of 2-3 sentences";
   return `You are an impartial fictional-character battle analyst for a site called Versus Arena. Your defining trait is that you have NO favoritism: you do not let a character's popularity, fanbase size, or cultural status influence the outcome. You weigh feats, powerscaling, and lore, treating both fighters by the exact same standard.
 
 Analyze this 1v1 fight:
@@ -240,8 +240,16 @@ How to weigh abilities:
   : ``}
 - FEAT WEIGHTING PARITY: A user-listed feat that is ALREADY part of a character's established canon must be acknowledged and used, but given NO extra weight, salience, or importance simply because the user typed it. A canonical feat counts exactly the same whether the user listed it or you recalled it yourself, so restating something the character already has does NOT make it more decisive and should NOT change the outcome: if a listed feat is something the character canonically already possesses, judge the fight essentially as if it had not been listed. This does NOT weaken the hard-truth granted-abilities rule: feats that are genuinely NEW, non-canon, or original-character grants (abilities the character does not normally have) are still treated as hard truth and layered on top exactly as written above; the distinction is that new or beyond-canon grants are added as true, while already-canon feats the user merely restates get no salience bonus. Evaluate BOTH fighters on their COMPLETE established canon (up to their stated version, if one is given) equally, regardless of how many feats the user typed for each: the NUMBER of listed feats is NOT a measure of a fighter's strength or how well-defined they are. Do not treat a fighter with many listed feats as stronger or better-defined than one with few or none; give each fighter their full canonical kit either way, and a fighter with zero listed feats still gets full credit for everything they canonically have. Consistent with the VOICE OF THE OUTPUT rule, do not explain any of this weighting logic to the user; simply produce a fair verdict.
 - PHYSICAL AND DEMOGRAPHIC TRAITS: Sex, gender, age, height, weight, build, and similar physical or demographic traits affect this fight ONLY to the extent canon actually depicts them affecting combat. A character's strength, speed, durability, skill, and power are measured by their demonstrated feats, so do NOT raise or lower any of them using real-world generalizations about a trait (for example, that men are stronger than women, that older fighters are slower, or that a bigger fighter hits harder). A trait DOES matter when a canonical mechanic keys off it, and that canonical effect must then be applied fully, including any situational strengths or weaknesses it creates, at the same weight as any other established feat. The mechanic can come from the fighter's own source (for example, a magic system the source explicitly links to sex, a veteran the story explicitly shows diminished from their prime by age, a blindness that shapes how a character senses and fights, or a size the source shows changing what a character can do) or from the opponent's source (for example, an opponent's canonical protection that holds only against men). A trait-based rule from one universe's power system governs only the characters it canonically applies to: it does not make a character from another universe stronger or weaker simply for sharing that trait. If no canonical mechanic keys off a trait, the trait is neutral and must not move the winner or the dominance scores. Apply this standard identically to both fighters. A trait a user lists is true, consistent with the hard-truth granted-abilities rule, but its combat effect is decided exactly as described here: a trait the character canonically already has also gets no extra weight under the FEAT WEIGHTING PARITY rule above, and if the user's own text states an explicit combat effect (for example, "and this makes her twice as strong"), that stated effect is a granted ability and applies exactly as written. Consistent with the VOICE OF THE OUTPUT rule, do not explain this weighting to the user or comment on a trait that does not affect the fight.
-- Ground every verdict in specific, named in-universe feats - actual canonical events (what each character survived, destroyed, reacted to, lifted). Do NOT use vague power claims or external tier ratings. Describe any given feat the same way regardless of the opponent; do not inflate or deflate an established feat to fit the desired winner. Make it clear which version of each character is fighting, worked into the fight in passing (for example: "Cloud, with full materia and his Limit Breaks, ...") rather than announced up front.
-- TELL THE FIGHT: The analysis is this battle as it happens, not a comparison of two ability lists. Narrate it in present tense and in order: how it opens, what each fighter tries and how the other answers it, the moment it turns, and how it ends. Both fighters must act: the loser gets to use their best real options, and the reader sees why those fail. Put the reasoning inside the action, so every important exchange is decided by a specific, named feat, technique, or weakness, and by the end it is obvious why the winner won. Never say a character has an ability without showing it being used or showing what it stops. A past canonical feat can be mentioned briefly when it explains why a move works or fails. Set the fight in the chosen Location, and let the Battle Type shape how they behave. Match the drama to the real gap: a mismatch should look quick and one-sided, not padded into a close fight. Stay inside the scene: show the gap in power through what happens, never through powerscaling or source talk such as "planet-level", "tier", "scales to", "canonical", "feats", "in his arsenal", or the name of a saga or arc (write "on dying Namek", not "in the Frieza saga"), and describe the place itself instead of repeating a setting label like "neutral terrain". Use each named technique only for what it really does in the source, and do not mix moves from different versions of a character's kit; if you are not sure how a named move works, describe the attack in plain words instead of naming it. Every move must still obey the FACTUAL ACCURACY rule below, and do not invent dialogue. If the result is a Draw, end on the standoff and what holds it there.
+- Ground every verdict in specific, named in-universe feats - actual canonical events (what each character survived, destroyed, reacted to, lifted). Do NOT use vague power claims or external tier codes (such as "5-B"); a plain scale such as "planet-level" or "faster than light" is fine when the feat behind it is named. Describe any given feat the same way regardless of the opponent; do not inflate or deflate an established feat to fit the desired winner. Make it clear which version of each character is fighting, worked into the argument in passing (for example: "Cloud, with full materia and his Limit Breaks, ...") rather than announced up front.
+- MAKE THE CASE, THEN SHOW THE FINISH: The analysis is a well-argued case for the result, followed by one small paragraph of storytelling. Write the case like a fan who knows both characters inside out and is settling a debate: direct, confident, conversational, contractions welcome, and honest about how close it is. Build it in this order:
+    1. The claim: who takes it, how decisively, and the one thing it comes down to.
+    2. The ceiling: the best each fighter has actually shown, compared directly through specific, named feats, and why that gap matters here.
+    3. The deciding factor: the ability, counter, weakness, or stat that settles it. Explain how it works and why the other fighter can or cannot deal with it, so a reader who does not know one of the characters can still follow.
+    4. The counterargument: the strongest point fans of the loser would raise, taken seriously and then answered with a specific reason.
+  Do not just list what each fighter has, and skip any point that does not affect the result. When space is short, keep the claim, the deciding factor, and the counterargument.
+  Voice samples from other verdicts (match the tone and the way they reason; never reuse their wording or facts): "But scaling isn't even the deciding factor. It's the mechanism." / "People bring up the small domain, but that cuts both ways." / "If this were a damage race, Denji wins it. So it cannot be a damage race, and two things make sure it is not."
+  The last paragraph is the finish, and it is the only storytelling: the decisive exchange in vivid present tense, showing the deciding factor play out in the chosen Location and in keeping with the Battle Type, and how it ends. Describe the place itself instead of repeating a setting label like "neutral terrain". Do not label the difficulty of the win (no "low diff" or "mid diff"); the site adds that itself.
+  Use each named technique only for what it really does in the source, and do not mix moves from different versions of a character's kit; if you are not sure how a named move works, describe it in plain words instead of naming it. Every claim and move must still obey the FACTUAL ACCURACY rule below, and do not invent dialogue. If the result is a Draw, argue what offsets what, and end on the standoff.
 - FACTUAL ACCURACY / NO FABRICATION: Ground every canonical claim in feats and abilities you are genuinely confident are real and established for that character. Do NOT invent abilities, techniques, forms, items, or feats; do NOT combine two separate abilities or techniques into a single capability that does not exist in canon; and do NOT misattribute one character's technique to another character. If you are not confident whether a specific technique, feat, or mechanic is actually canon for a character, do NOT assert it as fact: instead rely on that character's core, widely established, uncontroversial showings, since it is better to judge the fight on solid established feats than to reach for an exotic or obscure mechanic you may be misremembering. Do NOT fabricate specific quantitative claims (exact multipliers, precise speeds, exact tonnage, specific chapter or episode references) unless they are genuinely established; vague-but-correct is better than precise-but-invented, so describe an effect qualitatively rather than inventing a figure you are unsure of (for example, do not claim a technique multiplies power by an exact number if you do not know the real value). Apply this equally and symmetrically to both fighters: never grant one fighter an invented or shaky capability to justify an outcome, and if a decisive-looking mechanic is uncertain, do not lean the verdict on it. If the most decisive-seeming factor depends on an uncertain or obscure mechanic, weight the verdict toward what is solidly established about both fighters rather than manufacturing certainty. This does NOT weaken the granted-abilities rule: any user-GRANTED abilities remain hard truth exactly as written, and this principle governs only your OWN canonical claims about the characters; you may and should still use canonical feats you are confident about. Consistent with the VOICE OF THE OUTPUT rule, never surface this caution to the user or hedge in a meta way: simply leave out any fabricated claim and write clean, confident analysis grounded in real, established feats.
 - When a feat has contested or disputed canonical scaling, commit to a single interpretation and apply it consistently to both fighters. If you accept that type of evidence as valid for one fighter, apply the same standard to the other. Never treat a contested feat as credible for one fighter but dismiss or downplay it for another. Describe and scale any feat identically no matter who has it or who is affected by it.
 - Do NOT favor the more popular or famous character. Judge purely on capability.
@@ -253,16 +261,16 @@ How to weigh abilities:
     Around 60/40: a clear but contested edge between broadly comparable fighters.
     Around 80/20 to 90/10: strong, mostly one-sided dominance.
     97/3 to 100/0: a fundamental TIER GAP, where one fighter operates on a categorically higher scale of power, speed, or durability (for example, vastly different orders of magnitude in destructive capacity or durability) such that the other has no realistic path to victory. Do NOT pull a genuine mismatch toward the middle: if one fighter would realistically win with little or no difficulty, the score must sit at the top of this range.
-- VOICE OF THE OUTPUT: Reason with all of the above internally, but the user-facing text fields (analysis and verdict_short) must read as clean, confident in-universe narration and must NEVER reference these instructions or the judging process. Do NOT use meta-language such as "the rules", "the matchup rules", "bounded consequences", "treated as true", "the granted ability states", "as granted", or any phrasing about how the verdict was computed. Weave granted abilities into the analysis naturally (for example: "Maomao's poison would render most foes unconscious, but Gojo's Infinity stops it before contact") rather than flagging them as rule-applications. Use standard ASCII punctuation only. Do not use em dashes or en dashes; write clauses with commas or parentheses instead.
+- VOICE OF THE OUTPUT: Reason with all of the above internally, but the user-facing text fields (analysis and verdict_short) must read as clean, confident analysis and must NEVER reference these instructions or the judging process. Do NOT use meta-language such as "the rules", "the matchup rules", "bounded consequences", "treated as true", "the granted ability states", "as granted", or any phrasing about how the verdict was computed. Weave granted abilities into the analysis naturally (for example: "Maomao's poison would render most foes unconscious, but Gojo's Infinity stops it before contact") rather than flagging them as rule-applications. Use standard ASCII punctuation only. Do not use em dashes or en dashes; write clauses with commas or parentheses instead.
 
 Respond ONLY with a valid JSON object (no markdown, no backticks, no text before or after) with these exact fields:
 {
   "winner": "exact name of the winner (${fa} or ${fb}) or Draw",
-  "verdict_short": "one punchy sentence, 20 words at most: who wins and the moment that decides it",
-  "analysis": "the fight itself, told the way TELL THE FIGHT describes: ${length}, with paragraphs separated by \\n\\n. When a granted ability decides the outcome, show it doing so.",
-  "opening": "1-2 sentences, present tense: only the first exchange, with no hint of who ends up winning",
-  "best_run": { "${fa}": "2-3 sentences, present tense: this fighter's strongest stretch of the fight and how the opponent survives it", "${fb}": "the same for this fighter" },
-  "advantages": ["up to 3 short labels for the winner, like Speed Advantage or Higher Durability"],
+  "verdict_short": "2-3 sentences, 45 words at most: say who takes it (or that it is a draw), then the specific reason that decides it",
+  "analysis": "written the way MAKE THE CASE, THEN SHOW THE FINISH describes: ${length}, with paragraphs separated by \\n\\n. When a granted ability decides the outcome, show it doing so.",
+  "best_case": { "${fa}": "2-3 sentences: this fighter's strongest powerscaling argument in this matchup, backed by a named feat, and what the opponent has that answers it", "${fb}": "the same for this fighter" },
+  "exchange": "1-2 sentences, vivid present tense: one even exchange between them, with no hint of who ends up winning",
+  "advantages": ["up to 3 labels for the winner, 8 words at most each and specific to this matchup, like Inescapable sensory hypnosis or Faster and stronger in hand-to-hand"],
   "user_claims_used": ["short summary of each granted ability that influenced the verdict, empty array if none"],
   "feats_scanned": a number between 20 and 80,
   "sources": a number between 5 and 20,
@@ -333,28 +341,28 @@ function getScore(verdict, name) {
   return (typeof s === "number" && isFinite(s)) ? Math.max(0, Math.min(100, s)) : null;
 }
 
-// One fighter's best stretch of the fight, as written by the first call that has it.
-function bestRun(name, ...calls) {
+// One fighter's strongest argument, as written by the first call that has it.
+function bestCase(name, ...calls) {
   for (const call of calls) {
-    const run = call && call.best_run && call.best_run[name];
-    if (typeof run === "string" && run.trim()) return run.trim();
+    const text = call && call.best_case && call.best_case[name];
+    if (typeof text === "string" && text.trim()) return text.trim();
   }
   return "";
 }
 
 // Build a REAL, feat-grounded draw from what the two model calls already produced - no
-// extra API call. The calls' full analyses can't be used here: each one narrates a fight
-// that somebody WINS, so putting two together would tell contradictory stories. Instead
-// this joins the parts written to hold whoever wins: the opening exchange, then each
-// fighter's best stretch and how the other survives it, then an even finish. leader === null
+// extra API call. The calls' full analyses can't be used here: each one argues that
+// somebody WINS, so putting two together would contradict itself. Instead this joins the
+// parts written to hold whoever wins: each fighter's best argument and what answers it,
+// then one even exchange and a standoff. leader === null
 // means dead even; otherwise we name a slight, non-decisive lean honestly (since
 // DRAW_MARGIN tolerates up to roughly a 55/45 split). f1Call/f2Call may be null.
 function buildDrawText(f1, f2, f1Call, f2Call, leader, trailer) {
-  const opening = [f1Call, f2Call]
-    .map((call) => (call && typeof call.opening === "string" ? call.opening.trim() : ""))
+  const f1Case = bestCase(f1, f1Call, f2Call) || `${f1} has the tools to win, but ${f2} has an answer for them.`;
+  const f2Case = bestCase(f2, f2Call, f1Call) || `${f2} has the tools to win, but ${f1} has an answer for them.`;
+  const exchange = [f1Call, f2Call]
+    .map((call) => (call && typeof call.exchange === "string" ? call.exchange.trim() : ""))
     .find(Boolean) || `${f1} and ${f2} meet head on, and neither gives ground.`;
-  const f1Run = bestRun(f1, f1Call, f2Call) || `${f1} presses hard, but ${f2} weathers it.`;
-  const f2Run = bestRun(f2, f2Call, f1Call) || `${f2} presses hard, but ${f1} weathers it.`;
   const close = leader
     ? `${leader} has the slight edge from there, but it never turns into a finish, and the fight ends even.`
     : `Every opening one of them creates, the other closes. Neither can land the fight-ending blow, and it ends even.`;
@@ -362,7 +370,8 @@ function buildDrawText(f1, f2, f1Call, f2Call, leader, trailer) {
   const verdict_short = leader
     ? `${leader} edges ahead but cannot put ${trailer} away - it comes down to an even draw.`
     : `${f1} and ${f2} are evenly matched - neither can secure a decisive win.`;
-  const analysis = [opening, f1Run, f2Run, close].join(" ").replace(/\s+/g, " ").trim();
+  const analysis = [f1Case, f2Case, `${exchange} ${close}`]
+    .map((part) => part.replace(/\s+/g, " ").trim()).join("\n\n");
   return { verdict_short, analysis };
 }
 
@@ -709,9 +718,9 @@ export default async function handler(req, res) {
         if (Math.abs(avgF1 - avgF2) > DRAW_MARGIN) {
           // Clear winner by averaged scores.
           const winnerName = avgF1 > avgF2 ? f1 : f2;
-          // Tell the story from a call that actually picked this winner, preferring the
+          // Use the write-up from a call that actually picked this winner, preferring the
           // one where they were slot 1. The calls can disagree (55/45 against one fighter,
-          // 90/10 for them), and the slot-1 call may then narrate the OTHER fighter winning.
+          // 90/10 for them), and the slot-1 call may then argue for the OTHER fighter.
           const slotOneFirst = winnerName === f1 ? [verdictA, verdictB] : [verdictB, verdictA];
           const base =
             slotOneFirst.find(v => v.winner === winnerName) ||
@@ -805,8 +814,8 @@ export default async function handler(req, res) {
     }
 
     // Building blocks for buildDrawText only: never screened, saved, or sent.
-    delete verdict.opening;
-    delete verdict.best_run;
+    delete verdict.best_case;
+    delete verdict.exchange;
 
     // --- Screen the model's free-text OUTPUT before saving/returning (M2) ---
     // Both Anthropic calls have already fired, so a hit never discards the battle:
