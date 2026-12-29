@@ -25,7 +25,7 @@
   --gold-bright: #D4A017;
   --gold-text: #82600A;       /* gold dark enough to read as small text on cream */
   --danger: #9B2C2C;
-  --radius: 4px;
+  --radius: 10px;
   --display: 'Cinzel Variable', 'Cinzel', Georgia, serif;
   --body: 'Inter Variable', 'Inter', system-ui, sans-serif;
 
@@ -160,9 +160,8 @@ button:disabled { cursor: not-allowed; }
 /* === BUTTONS === */
 /* The one main action on a screen. */
 .fight-btn {
-  font-family: var(--display);
-  font-weight: 800;
-  font-size: 1.05rem;
+  font-weight: 700;
+  font-size: 1rem;
   background: var(--gold-bright);
   color: var(--ink);
   border: 0;
@@ -649,7 +648,7 @@ button:disabled { cursor: not-allowed; }
   background: var(--ink);
   color: var(--bg);
   border: none;
-  border-radius: 2px;
+  border-radius: var(--radius);
   padding: 0.7rem;
   font-weight: 600;
   font-size: 0.9rem;
@@ -794,14 +793,13 @@ button:disabled { cursor: not-allowed; }
   border: 1px solid var(--line-strong);
   color: var(--muted);
   padding: 0.6rem 1.1rem;
-  font-family: var(--display);
-  font-weight: 700;
-  font-size: 0.72rem;
+  font-weight: 600;
+  font-size: 0.85rem;
   cursor: pointer;
   transition: all 0.2s;
 }
-.scaler-mode-btn:first-child { border-radius: 3px 0 0 3px; }
-.scaler-mode-btn:last-child { border-radius: 0 3px 3px 0; border-left: none; }
+.scaler-mode-btn:first-child { border-radius: var(--radius) 0 0 var(--radius); }
+.scaler-mode-btn:last-child { border-radius: 0 var(--radius) var(--radius) 0; border-left: none; }
 .scaler-mode-btn.active {
   background: var(--ink);
   color: var(--bg);
@@ -813,9 +811,9 @@ button:disabled { cursor: not-allowed; }
   border: 1px solid var(--line-strong);
   color: var(--ink-soft);
   padding: 0.6rem 1rem;
-  border-radius: 3px;
+  border-radius: var(--radius);
   font-family: var(--body);
-  font-size: 0.8rem;
+  font-size: 0.85rem;
   cursor: pointer;
   transition: all 0.2s;
 }
@@ -1094,8 +1092,7 @@ button:disabled { cursor: not-allowed; }
   border: none;
   padding: 0.8rem 0.5rem;
   cursor: pointer;
-  font-family: var(--display);
-  font-weight: 700;
+  font-weight: 600;
   font-size: 1rem;
   color: var(--muted);
   transition: color 0.25s ease;
@@ -1203,13 +1200,12 @@ button:disabled { cursor: not-allowed; }
 }
 .auth-submit {
   width: 100%;
-  font-family: var(--display);
-  font-weight: 900;
+  font-weight: 700;
   font-size: 1rem;
   background: var(--ink);
   color: var(--bg);
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius);
   padding: 0.95rem 1.5rem;
   cursor: pointer;
   transition: background 0.2s;

@@ -23,9 +23,9 @@
 }
 
 .cbg-back-btn {
-  font-family: var(--display);
-  font-size: 0.75rem;
-  font-weight: 700;
+  font-size: 0.9rem;
+  font-weight: 600;
+  min-height: 44px;
   white-space: nowrap;
   background: none;
   border: none;
@@ -165,22 +165,27 @@
   margin: 0;
 }
 
+/* ── Buttons: one shape, gold for the next step and outlined for the rest ── */
+.cbg-continue-btn, .cbg-respin-btn, .cbg-mode-btn, .cbg-heart-btn {
+  min-height: 44px;
+  padding: 0.5rem 1.4rem;
+  font-size: 0.92rem;
+  font-weight: 600;
+  border-radius: var(--radius);
+}
+
 /* ── Continue / See Verdict button ── */
 .cbg-continue-btn {
-  font-family: var(--display);
-  font-size: 0.78rem;
   font-weight: 700;
-  background: var(--gold);
-  color: var(--bg);
+  background: var(--gold-bright);
+  color: var(--ink);
   border: none;
-  padding: 0.75rem 2.5rem;
-  border-radius: 4px;
   cursor: pointer;
   transition: background 0.2s, transform 0.15s;
   animation: cbgFadeUp 0.22s ease forwards;
 }
 .cbg-continue-btn:hover {
-  background: var(--gold-bright);
+  background: #E3B233;
   transform: translateY(-1px);
 }
 
@@ -231,20 +236,15 @@
 
 /* ── Respin button ── */
 .cbg-respin-btn {
-  font-family: var(--display);
-  font-size: 0.75rem;
-  font-weight: 700;
   background: none;
   border: 1px solid var(--gold);
   color: var(--gold-text);
-  padding: 0.7rem 2rem;
-  border-radius: 2px;
   cursor: pointer;
   transition: background 0.2s, color 0.2s;
 }
 .cbg-respin-btn:hover {
-  background: var(--gold);
-  color: var(--bg);
+  background: var(--gold-bright);
+  color: var(--ink);
 }
 
 /* ── VS scorecard ── */
@@ -330,7 +330,7 @@
    ============================================================ */
 
 /* "Back to Brackets": shown instead of the mode toggle once a run is underway.
-   It reuses .cbg-back-btn wholesale (Cinzel, ink, gold hover) so it is visually
+   It reuses .cbg-back-btn wholesale (ink, gold hover) so it is visually
    identical to "Back to the Arena"; this class only adds placement and the arrow. */
 .cbg-back-brackets-btn {
   margin-left: auto;
@@ -347,20 +347,15 @@
 /* Mode toggle sits opposite the back button in the flex topbar. */
 .cbg-mode-btn {
   margin-left: auto;
-  font-family: var(--display);
-  font-size: 0.82rem;
-  font-weight: 700;
   background: none;
   border: 1px solid var(--gold);
   color: var(--gold-text);
-  padding: 0.5rem 1.4rem;
-  border-radius: 2px;
   cursor: pointer;
   transition: background 0.2s, color 0.2s;
 }
 .cbg-mode-btn:hover {
-  background: var(--gold);
-  color: var(--bg);
+  background: var(--gold-bright);
+  color: var(--ink);
 }
 
 /* -- Bracket select -- */
@@ -484,26 +479,21 @@
   display: inline-flex;
   align-items: center;
   gap: 0.6rem;
-  font-family: var(--display);
-  font-size: 0.76rem;
-  font-weight: 700;
   background: var(--surface-2);
   border: 1px solid var(--gold);
   color: var(--gold-text);
-  padding: 0.7rem 1.9rem;
-  border-radius: 4px;
   cursor: pointer;
   transition: background 0.2s, color 0.2s, transform 0.15s;
   animation: cbgFadeUp 0.22s ease forwards;
 }
 .cbg-heart-btn:hover {
-  background: var(--gold);
-  color: var(--bg);
+  background: var(--gold-bright);
+  color: var(--ink);
   transform: translateY(-1px);
 }
 .cbg-heart-btn:hover .cbg-heart-icon path {
-  fill: var(--bg);
-  stroke: var(--bg);
+  fill: var(--ink);
+  stroke: var(--ink);
 }
 
 /* -- Bracket cleared -- */
@@ -524,6 +514,9 @@
 
 /* ── Responsive ── */
 @media (max-width: 640px) {
+  /* Both buttons in the top row fit down to 320px */
+  .cbg-back-btn { padding-inline: 0; }
+
   .cbg-verdict-card {
     padding: 1.75rem 1.25rem;
   }

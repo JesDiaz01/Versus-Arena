@@ -214,7 +214,7 @@
 .setting-value { font-size: 0.95rem; font-weight: 600; line-height: 1.25; }
 .setting-icon { justify-self: start; display: grid; color: var(--gold-bright); transition: transform 0.15s; }
 .setting-trigger[data-state="open"] .setting-icon { transform: rotate(180deg); }
-.arena-panel .fight-btn { margin: 0.7rem; padding: 0 1.8rem; font-family: var(--body); font-size: 1rem; font-weight: 700; border-radius: 12px; }
+.arena-panel .fight-btn { margin: 0.7rem; padding: 0 1.8rem; }
 
 .setting-menu {
   min-width: min(max(var(--radix-select-trigger-width), 290px), var(--radix-select-content-available-width));
