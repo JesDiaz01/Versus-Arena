@@ -267,22 +267,24 @@ export default function BattleArena({ setup, onSetup, fight, onFight }) {
 
       {!loading && !fight && (
         <div className="arena-setup">
-          <div className="arena-feats">
-            {[1, 2].map((slot) => (
-              <FeatEditor key={slot} slot={slot} fighter={setup.fighters[slot - 1]} onChange={(patch) => updateFighter(slot, patch)} />
-            ))}
-          </div>
-          <div className="arena-controls">
-            {SETTINGS.map(({ key, label, options }) => (
-              <ArenaSelect
-                key={key}
-                label={label}
-                options={options}
-                value={setup.settings[key]}
-                onChange={(value) => onSetup((s) => ({ ...s, settings: { ...s.settings, [key]: value } }))}
-              />
-            ))}
-            <button type="button" className="fight-btn" onClick={simulate}>Simulate battle</button>
+          <div className="arena-panel">
+            <div className="arena-feats">
+              {[1, 2].map((slot) => (
+                <FeatEditor key={slot} slot={slot} fighter={setup.fighters[slot - 1]} onChange={(patch) => updateFighter(slot, patch)} />
+              ))}
+            </div>
+            <div className="arena-controls">
+              {SETTINGS.map(({ key, label, options }) => (
+                <ArenaSelect
+                  key={key}
+                  label={label}
+                  options={options}
+                  value={setup.settings[key]}
+                  onChange={(value) => onSetup((s) => ({ ...s, settings: { ...s.settings, [key]: value } }))}
+                />
+              ))}
+              <button type="button" className="fight-btn" onClick={simulate}>Simulate battle</button>
+            </div>
           </div>
           {error && <p className="error-msg" role="alert" ref={errorRef}>{error}</p>}
         </div>
