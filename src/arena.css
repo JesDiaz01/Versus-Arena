@@ -19,7 +19,7 @@
 .arena.shared { padding-top: 1.75rem; }
 .shared-back { margin-bottom: 0.9rem; }
 
-:root { --paper: #FCFAF5; --night: #13110F; --round: 14px; }
+:root { --paper: #FCFAF5; --night: #13110F; }
 
 /* === THE STAGE ===
    Both halves fill the stage and are clipped along the same slanted line. --split is where
@@ -233,24 +233,15 @@
 .setting-item-text { display: grid; gap: 0.05rem; font-size: 0.95rem; font-weight: 600; }
 .setting-item-note { font-size: 0.83rem; font-weight: 400; color: rgba(247,243,234,0.68); }
 
-.image-link input, .share-link, .disagree textarea {
-  flex: 1;
-  min-width: 0;
-  height: 44px;
-  padding: 0 0.85rem;
-  font-size: 0.92rem;
-  background: var(--surface);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-}
-.image-link input::placeholder { color: var(--muted); }
+.share-link { min-width: 0; height: 44px; padding: 0 0.85rem; font-size: 1rem; color: #F7F3EA; background: #1F1C19; border: 0; border-radius: var(--radius); }
 
 .error-msg { scroll-margin: 6rem 0 1.5rem; margin-top: 0.9rem; padding: 0.65rem 0.9rem; font-size: 0.92rem; color: var(--danger); background: rgba(155,44,44,0.07); border-radius: var(--radius); }
 
 /* Picture tools */
 .image-tools { width: 300px; padding: 1rem; }
 .image-link { display: flex; gap: 0.5rem; margin-bottom: 0.6rem; }
-.image-link input { height: 38px; }
+.image-link input { flex: 1; height: 42px; }
+.image-link .btn, .image-tools .btn.wide { min-height: 42px; }
 .image-sliders { margin-top: 1rem; padding-top: 0.8rem; border-top: 1px solid var(--line); display: grid; gap: 0.35rem; }
 .image-slider { display: grid; grid-template-columns: 6.2rem 1fr; align-items: center; font-size: 0.83rem; }
 .image-slider input { width: 100%; height: 28px; accent-color: var(--gold); }
@@ -293,11 +284,11 @@
 .discord-link:hover { color: var(--ink); }
 
 .disagree { margin-top: 1.1rem; }
-.disagree.open { padding: 1.2rem; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 6px; }
+.disagree.open { padding: 1.25rem; }
 .disagree fieldset { border: 0; margin-bottom: 1rem; }
 .disagree-choice { display: flex; align-items: center; gap: 0.6rem; min-height: 38px; font-size: 0.92rem; cursor: pointer; }
 .disagree-choice input { width: 18px; height: 18px; flex: none; accent-color: var(--gold); }
-.disagree textarea { width: 100%; height: auto; padding: 0.6rem 0.85rem; resize: vertical; }
+.disagree textarea { width: 100%; resize: vertical; }
 .disagree-actions { display: flex; gap: 0.6rem; margin-top: 0.9rem; }
 
 /* === FEATURED FIGHTS === */

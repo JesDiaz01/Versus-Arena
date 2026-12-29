@@ -59,7 +59,7 @@ function CopyFeat({ text }) {
     <>
       <button type="button" className="calc-copy-btn" onClick={copy}>{state === "copied" ? "Copied" : "Copy as feat"}</button>
       {state === "manual" && (
-        <textarea className="calc-input calc-copy-text" readOnly rows={3} value={text} aria-label="Feat to copy" onFocus={(e) => e.target.select()} />
+        <textarea className="calc-copy-text" readOnly rows={3} value={text} aria-label="Feat to copy" onFocus={(e) => e.target.select()} />
       )}
     </>
   );
@@ -606,11 +606,9 @@ function ImageFeatScaler() {
               </select>
             </div>
 
-            <div className="scaler-dim-grid">
-              {needs.map((size) => (
-                <NumberField key={size} label={`${size} (m)`} value={sizes[size]} onChange={(value) => setSizes({ ...sizes, [size]: value })} />
-              ))}
-            </div>
+            {needs.map((size) => (
+              <NumberField key={size} label={`${size} (m)`} value={sizes[size]} onChange={(value) => setSizes({ ...sizes, [size]: value })} />
+            ))}
 
             <div className="calc-row">
               <label className="calc-label" htmlFor={materialId}>Material / destruction type</label>
@@ -646,7 +644,7 @@ function ImageFeatScaler() {
    ============================================================ */
 function EnergyTierChart() {
   return (
-    <div className="calc-card calc-card-wide">
+    <div className="calc-card-wide">
       <h3 className="calc-title">Energy Tier Reference</h3>
       <p className="calc-desc">
         Look up which destruction tier an energy number from the tools above lands in.

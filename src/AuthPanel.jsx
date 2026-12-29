@@ -494,11 +494,11 @@ export default function AuthPanel({ initialMode = "signin", onViewBattles }) {
           {notice && <p className="auth-notice" role="status">{notice}</p>}
           <div className="auth-actions">
             {onViewBattles && (
-              <button type="button" className="auth-submit auth-secondary" onClick={onViewBattles}>
+              <button type="button" className="auth-submit" onClick={onViewBattles}>
                 View My Battles
               </button>
             )}
-            <button className="auth-submit" onClick={handleSignOut} disabled={submitting}>
+            <button className="auth-submit auth-secondary" onClick={handleSignOut} disabled={submitting}>
               {submitting ? "Signing out..." : "Sign Out"}
             </button>
           </div>
@@ -510,39 +510,33 @@ export default function AuthPanel({ initialMode = "signin", onViewBattles }) {
               font-family: var(--body); font-size: 0.78rem; color: var(--muted);
               text-decoration: underline; text-underline-offset: 3px;
             }
-            .auth-danger-toggle:hover { color: #9b2c2c; }
+            .auth-danger-toggle:hover { color: var(--danger); }
             .auth-danger-panel {
-              margin-top: 1rem; border: 1px solid #9b2c2c; border-radius: 4px;
-              background: rgba(155,44,44,0.06); padding: 1rem 1.15rem; text-align: left;
+              margin-top: 1rem; border-radius: var(--radius);
+              background: rgba(255,120,100,0.1); padding: 1rem 1.15rem; text-align: left;
             }
             .auth-danger-panel p {
               font-family: var(--body); font-size: 0.85rem; line-height: 1.65;
               color: var(--ink-soft); margin: 0 0 0.7rem;
             }
-            .auth-danger-panel strong { color: #9b2c2c; }
+            .auth-danger-panel strong { color: var(--danger); }
             .auth-danger-label {
               display: block; margin-bottom: 0.4rem;
               font-family: var(--body); font-size: 0.85rem; color: var(--ink-soft);
             }
-            .auth-danger-label strong { color: #9b2c2c; }
-            .auth-danger-input {
-              width: 100%; box-sizing: border-box; margin-bottom: 0.7rem;
-              font-family: var(--body); font-size: 0.9rem;
-              padding: 0.6rem 0.7rem; border: 1px solid var(--line-strong);
-              border-radius: 4px; background: var(--surface); color: var(--ink);
-            }
+            .auth-danger-input { width: 100%; margin-bottom: 0.7rem; }
             .auth-danger-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
             .auth-danger-go {
-              font-family: var(--body); font-size: 0.78rem;
-              background: #9b2c2c; color: #fff; border: 1px solid #9b2c2c;
-              border-radius: 4px; padding: 0.5rem 0.95rem; cursor: pointer;
+              min-height: 42px; font-size: 0.88rem; font-weight: 600;
+              background: #B03A3A; color: #fff; border: 0;
+              border-radius: var(--radius); padding: 0.5rem 0.95rem;
             }
             .auth-danger-go:disabled { opacity: 0.55; cursor: default; }
             .auth-danger-cancel {
-              font-family: var(--body); font-size: 0.78rem;
+              min-height: 42px; font-size: 0.88rem; font-weight: 600;
               background: transparent; color: var(--ink-soft);
               border: 1px solid var(--line-strong);
-              border-radius: 4px; padding: 0.5rem 0.95rem; cursor: pointer;
+              border-radius: var(--radius); padding: 0.5rem 0.95rem;
             }
           `}</style>
 
@@ -680,7 +674,7 @@ export default function AuthPanel({ initialMode = "signin", onViewBattles }) {
 
         {/* Turnstile CAPTCHA. Rendered for ALL THREE flows (sign in, sign up, forgot
             password) because Supabase requires a token on each of those endpoints.
-            Light theme to match the cream card. */}
+            Dark theme to match the panel. */}
         {captchaEnabled && (
           <div className="auth-captcha">
             <Turnstile
@@ -692,7 +686,7 @@ export default function AuthPanel({ initialMode = "signin", onViewBattles }) {
                 setCaptchaToken("");
                 setError("Verification could not load. Refresh the page and try again.");
               }}
-              options={{ theme: "light", size: "normal" }}
+              options={{ theme: "dark", size: "normal" }}
             />
           </div>
         )}

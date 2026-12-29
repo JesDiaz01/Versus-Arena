@@ -200,7 +200,7 @@
   max-width: 560px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: var(--round);
   padding: 2.5rem 2rem;
   display: flex;
   flex-direction: column;
@@ -252,7 +252,7 @@
   width: 100%;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: var(--round);
   overflow: hidden;
 }
 
@@ -416,7 +416,7 @@
   padding: 0.7rem 1.1rem;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: var(--round);
 }
 
 .cbg-arcade-bracket {
