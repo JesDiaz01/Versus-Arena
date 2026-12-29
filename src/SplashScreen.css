@@ -9,6 +9,10 @@
   justify-content: center;
   cursor: default;
   transition: opacity 0.8s ease, transform 0.8s ease;
+  /* Its own text settings, so a change to the site's never moves it. */
+  text-align: center;
+  line-height: 1.45rem;
+  letter-spacing: 0.18px;
 }
 
 .splash-out {
@@ -88,6 +92,7 @@
 
 .loading-label {
   font-family: var(--display);
+  font-weight: 700;
   font-size: 0.65rem;
   letter-spacing: 0.3em;
   color: #888;
@@ -95,8 +100,13 @@
   transition: color 0.4s;
 }
 
-/* PRESS TO START */
+/* PRESS TO START: a button to the keyboard, plain text to the eye. It is the only thing here
+   to press and has the focus from the start, so it carries no frame. */
 .press-start {
+  background: none;
+  border: 0;
+  padding: 0;
+  outline: none;
   font-family: var(--display);
   font-weight: 700;
   font-size: 1.1rem;
