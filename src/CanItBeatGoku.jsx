@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import FeatWheel from "./FeatWheel";
 import { CATEGORIES, GOKU, LADDER, decideOutcome, FLAVOR_TEXT, fillTemplate, tierNames, tierDesc } from "./gokuData";
 import "./CanItBeatGoku.css";
@@ -16,25 +16,11 @@ function makeInitialResults() {
 // Presentation-only copy for the bracket-select cards. Deliberately kept here rather
 // than on LADDER so the ladder data stays purely mechanical (stats + revoke flag).
 const BRACKET_META = {
-  EASY:    { tier: "Street to city tier",      pips: 1 },
-  MID:     { tier: "Town to planet tier",      pips: 2 },
-  HARD:    { tier: "Star to galaxy tier",      pips: 3 },
-  EXTREME: { tier: "Universe tier and beyond", pips: 4 }
+  EASY:    { tier: "Street to city tier" },
+  MID:     { tier: "Town to planet tier" },
+  HARD:    { tier: "Star to galaxy tier" },
+  EXTREME: { tier: "Universe tier and beyond" }
 };
-const PIP_TOTAL = 4;
-
-// Gold difficulty indicator: `level` filled pips out of `total`.
-function DifficultyPips({ level, total }) {
-  var pips = [];
-  for (var i = 0; i < total; i++) {
-    pips.push(<span key={i} className={"cbg-pip" + (i < level ? " cbg-pip--on" : "")} />);
-  }
-  return (
-    <span className="cbg-pips" role="img" aria-label={"Difficulty " + level + " of " + total}>
-      {pips}
-    </span>
-  );
-}
 
 // Left chevron for the "Back to Brackets" control. Inherits currentColor so it
 // picks up the .cbg-back-btn gold hover along with the label.
@@ -128,6 +114,21 @@ export default function CanItBeatGoku({ onBackToArena }) {
   var isWin = outcomeData ? outcomeData.bucket.endsWith("_WIN") : false;
   var cleared = arcade && isWin && rungIndex === lastRung;
 
+  // The button that brought the verdict up is gone by now, so the headline takes the focus
+  // and a screen reader reads it out.
+  var headlineRef = useRef(null);
+  useEffect(function() {
+    if (outcomeData && headlineRef.current) headlineRef.current.focus({ preventScroll: true });
+  }, [outcomeData]);
+
+  // The button that starts a new run goes away with the screen it was on. The focus goes to the
+  // next thing to press, Spin or the first bracket, not back to the top of the page.
+  var playRef = useRef(null);
+  useEffect(function() {
+    if (runId === 0 || document.activeElement !== document.body) return;
+    playRef.current.querySelector(".fw-hub, .cbg-bracket-card").focus({ preventScroll: true });
+  }, [runId]);
+
   // Advance to the next feat (or, from the last feat, reveal the verdict).
   // The next wheel mounts with autoSpin, so this single action both advances
   // and spins it.
@@ -208,16 +209,13 @@ export default function CanItBeatGoku({ onBackToArena }) {
         )}
       </div>
 
-      <div className={"cbg-container" + (showBracketSelect ? " cbg-container--center" : "")}>
+      <div ref={playRef} className={"cbg-container" + (showBracketSelect ? " cbg-container--center" : "")}>
         <header className="cbg-header">
-          <h1 className="cbg-title">{arcade ? "ARCADE LADDER" : "CAN IT BEAT GOKU?"}</h1>
+          <h1 className="cbg-title">{arcade ? "Arcade ladder" : "Can it beat Goku?"}</h1>
           {arcade ? (
             <p className="cbg-subtitle">Spin your fighter once, then beat all three. You get one retry.</p>
           ) : (
-            <>
-              <p className="cbg-subtitle">Spin every wheel. Survive the comparison.</p>
-              <p className="cbg-subtitle">Put your own OC against Goku. Will they prevail?</p>
-            </>
+            <p className="cbg-subtitle">Spin the wheels to build your own fighter, then see if they can beat Goku.</p>
           )}
         </header>
 
@@ -226,7 +224,7 @@ export default function CanItBeatGoku({ onBackToArena }) {
             <div className="cbg-eyebrow">CHOOSE YOUR BRACKET</div>
             <div className="cbg-bracket-grid">
               {LADDER.map(function(br) {
-                var meta = BRACKET_META[br.key] || { tier: "", pips: 0 };
+                var meta = BRACKET_META[br.key] || { tier: "" };
                 return (
                   <button
                     key={br.key}
@@ -235,7 +233,6 @@ export default function CanItBeatGoku({ onBackToArena }) {
                   >
                     <span className="cbg-bracket-label">{br.label}</span>
                     <span className="cbg-bracket-tier">{meta.tier}</span>
-                    <DifficultyPips level={meta.pips} total={PIP_TOTAL} />
                     <span className="cbg-bracket-roster">
                       {br.opponents.map(function(o) { return o.version; }).join(" / ")}
                     </span>
@@ -309,7 +306,7 @@ export default function CanItBeatGoku({ onBackToArena }) {
                   <div className="cbg-verdict-card">
                     <div className="cbg-eyebrow">{cleared ? "BRACKET CLEARED" : "VERDICT"}</div>
 
-                    <h2 className="cbg-headline">
+                    <h2 className="cbg-headline" ref={headlineRef} tabIndex={-1}>
                       {arcade
                         ? (isWin
                             ? "YOU BEAT " + opponent.version.toUpperCase()

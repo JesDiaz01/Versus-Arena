@@ -5,8 +5,7 @@ export default function About({ onNavigate }) {
       <NavBar onNavigate={onNavigate} active="about" />
 
       <div className="about-container">
-        <div className="about-tag">My Mission</div>
-        <h1 className="about-title">Why <span className="vs-word">Versus Arena</span></h1>
+        <h1 className="about-title">Why Versus Arena</h1>
 
         <div className="about-section">
           <p className="about-lead">
@@ -31,16 +30,14 @@ export default function About({ onNavigate }) {
             When that happens, the search may not find them, and that's where you come in.
           </p>
           <p>
-            Every battle has a <strong>Custom Feats / Lore</strong> field where you can manually
+            Each fighter has a <strong>Feats</strong> box where you can manually
             add what we don't know about a character. Their canonical strength feats, unique
             powers, lore details, or anything else relevant. Each addition is logged in the final
-            verdict, so anyone reading can see exactly which information shaped the outcome:
-            complete transparency, no hidden inputs.
+            verdict, so anyone reading can see exactly which information shaped the outcome.
           </p>
           <p>
             I'm also building tools to help you reason about feats yourself:
-            speed-vs-mass calculators, durability scaling helpers, and more, so you can
-            quantify the matchup with confidence rather than vibes.
+            speed-vs-mass calculators, durability scaling helpers, and more. They live on the Tools page.
           </p>
         </div>
 
@@ -55,7 +52,6 @@ export default function About({ onNavigate }) {
           </p>
           <p>
             If a battle is genuinely too close to call, the verdict says so.
-            Honesty beats false confidence every time.
           </p>
         </div>
 
@@ -63,11 +59,11 @@ export default function About({ onNavigate }) {
 
         <div className="about-section about-footer-cta">
           <p className="about-quiet">
-            Found a bug? Have a character that won't load? Have ideas for new features?
-            We're listening.
+            If you find a bug, a character won't load, or you have an idea for a feature, get in
+            touch through the links at the bottom of the page.
           </p>
           <button className="fight-btn about-cta-btn" onClick={() => onNavigate("home")}>
-            Enter the Arena
+            Start a battle
           </button>
         </div>
       </div>

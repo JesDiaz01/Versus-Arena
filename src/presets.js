@@ -1,19 +1,14 @@
-// src/presets.jsx
-// Preset matchup data + the small per-card image component, shared by the App.jsx hero
-// rotator (which renders them) and BattleArena's loadPreset (which consumes
-// preset.verdict + preset.snapshot to show a STORED verdict instantly - no /api/battle
-// call, no Anthropic cost). Images/verdict text are placeholders for now.
-// (This module is .jsx, not .js, because it contains the PresetImg JSX component; Vite
-// only transforms JSX in .jsx files, matching the project's component-module convention.)
-import { useState } from "react";
-import FighterSilhouette from "./FighterSilhouette";
-
+// src/presets.js
+// The featured matchups. Each one carries its own human-written verdict, so opening it never
+// makes a battle request. `adjust` frames the picture: x and y in percent, then zoom.
 export const PRESETS = [
   {
     id: "gojo-vs-sukuna-15f",
     label: "Gojo vs Sukuna (15F)",
-    image1: "/presets/gojo.png",
-    image2: "/presets/sukuna.png",
+    fighters: [
+      { name: "Gojo", universe: "Jujutsu Kaisen", image: "/presets/gojo.webp", adjust: { x: 50, y: 10, zoom: 1 } },
+      { name: "Sukuna", universe: "Jujutsu Kaisen, 15 fingers", image: "/presets/sukuna.webp", adjust: { x: 50, y: 8, zoom: 1 } },
+    ],
     verdict: {
       winner: "Gojo",
       authored: true,
@@ -37,23 +32,14 @@ export const PRESETS = [
       sources: 8,
       scores: { "Gojo": 72, "Sukuna": 58 },
     },
-    snapshot: {
-      f1: "Gojo", f2: "Sukuna",
-      winnerImageUrl: "/presets/gojo.png",
-      winnerImageError: false,
-      winnerAdjust: { x: 50, y: 50, zoom: 1 },
-      // Both fighter images so the verdict header can show a preset matchup (both sides),
-      // not just the single winner avatar. Presence of image1/image2 is the preset flag.
-      image1: "/presets/gojo.png",
-      image2: "/presets/sukuna.png",
-    },
   },
   {
     id: "yuji-modulo-vs-denji",
     label: "Yuji (Modulo) vs Denji",
-    image1: "/presets/yuji-modulo.png",
-    image2: "/presets/denji.png",
-    image2Pos: "100% 20",
+    fighters: [
+      { name: "Yuji", universe: "Jujutsu Kaisen: Modulo", image: "/presets/yuji-modulo.webp", adjust: { x: 50, y: 8, zoom: 1 } },
+      { name: "Denji", universe: "Chainsaw Man", image: "/presets/denji.webp", adjust: { x: 50, y: 15, zoom: 1 } },
+    ],
     verdict: {
       winner: "Yuji",
       authored: true,
@@ -69,25 +55,14 @@ export const PRESETS = [
       user_claims_used: [],
       scores: { "Yuji": 54, "Denji": 46 },
     },
-    snapshot: {
-      f1: "Yuji", f2: "Denji",
-      winnerImageUrl: "/presets/yuji-modulo.png",
-      winnerImageError: false,
-      winnerAdjust: { x: 50, y: 50, zoom: 1 },
-      image1: "/presets/yuji-modulo.png",
-      image2: "/presets/denji.png",
-    },
   },
   {
     id: "aizen-vs-madara",
     label: "Aizen vs Madara",
-    image1: "/presets/aizen.png",
-    image2: "/presets/madara.png",
-    // Spotlight-band framing (this card only). Madara's art is a full-body render with a
-    // small head, so it is zoomed in to match Aizen's bust; Aizen is only nudged vertically.
-    leftPos: "center 10%",
-    rightPos: "center 14%",
-    rightScale: 1.55,
+    fighters: [
+      { name: "Aizen", universe: "Bleach", image: "/presets/aizen.webp", adjust: { x: 50, y: 8, zoom: 1 } },
+      { name: "Madara", universe: "Naruto", image: "/presets/madara.webp", adjust: { x: 50, y: 8, zoom: 1.3 } },
+    ],
     verdict: {
       winner: "Aizen",
       authored: true,
@@ -107,47 +82,5 @@ export const PRESETS = [
       user_claims_used: [],
       scores: { "Aizen": 74, "Madara": 26 },
     },
-    snapshot: {
-      f1: "Aizen", f2: "Madara",
-      winnerImageUrl: "/presets/aizen.png",
-      winnerImageError: false,
-      winnerAdjust: { x: 50, y: 50, zoom: 1 },
-      image1: "/presets/aizen.png",
-      image2: "/presets/madara.png",
-      // Top-anchored framing for the verdict card (CardFighter reads these as object-position).
-      // Without them CardFighter falls back to inline "center" (50%), which crops the heads on
-      // mobile's short band. ~15% pulls the frame up toward the faces.
-      image1Pos: "center 15%",
-      image2Pos: "center 15%",
-    },
   },
 ];
-
-// One fighter image inside a preset spotlight. Falls back to the silhouette if the art is
-// missing (expected while /presets/*.png do not exist yet) so a 404 never breaks layout.
-export function PresetImg({ src, side, pos, scale }) {
-  const [err, setErr] = useState(false);
-  if (err) {
-    return (
-      <span className={"preset-img preset-img-fallback " + side}>
-        <FighterSilhouette />
-      </span>
-    );
-  }
-  // Optional per-card framing for the spotlight band. When a preset omits pos/scale the
-  // style object stays empty and the .preset-img CSS defaults (per-side object-position)
-  // apply unchanged, so no other matchup is affected. scale zooms within the band, which
-  // clips the overflow (.spotlight-band has overflow: hidden).
-  const style = {};
-  if (pos) { style.objectPosition = pos; }
-  if (scale) { style.transform = "scale(" + scale + ")"; style.transformOrigin = pos || "center"; }
-  return (
-    <img
-      className={"preset-img " + side}
-      src={src}
-      alt=""
-      style={style}
-      onError={() => setErr(true)}
-    />
-  );
-}
