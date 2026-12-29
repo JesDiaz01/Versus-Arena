@@ -74,13 +74,10 @@ export default function FightStage({ one, two, split = 50, winner = null, busy =
   );
 }
 
-// A fighter's half once the fight is being judged or is settled: score, name, universe.
-export function StageName({ name, universe, score }) {
+// A fighter's half once the fight is being judged or is settled: name and universe.
+export function StageName({ name, universe }) {
   return (
     <>
-      {typeof score === "number" && (
-        <div className="stage-score">{score}<span>/100</span></div>
-      )}
       <div className={"stage-name" + (name.length > 18 ? " long" : "")}>{name}</div>
       {universe && <div className="stage-from">{universe}</div>}
     </>

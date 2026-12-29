@@ -30,7 +30,7 @@ export default function SharedBattle({ battle, battleId, fromHistory, onNavigate
   const scores = sideScores(result, winner);
   const half = (i) => ({
     image: pictures[i].imageUrl,
-    content: <StageName name={names[i]} universe={universes[i]} score={scores ? scores[i + 1] : undefined} />,
+    content: <StageName name={names[i]} universe={universes[i]} />,
   });
 
   return (

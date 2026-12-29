@@ -243,7 +243,7 @@ export default function BattleArena({ setup, onSetup, fight, onFight }) {
       adjust: fighter.adjust,
       onImageFail: (url) => setFailedImages((f) => f.map((old, i) => (i === slot - 1 ? url : old))),
       content: fight || loading ? (
-        <StageName name={names[slot - 1]} universe={fighter.universe.trim()} score={scores ? scores[slot] : undefined} />
+        <StageName name={names[slot - 1]} universe={fighter.universe.trim()} />
       ) : (
         <FighterEntry
           slot={slot}
