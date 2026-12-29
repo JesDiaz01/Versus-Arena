@@ -47,8 +47,9 @@
 html, body { max-width: 100%; overflow-x: clip; }
 
 /* An open menu makes room for a page scrollbar it expects to have hidden. Here the scrollbar
-   stays, so that would only push the page sideways. */
-html body[data-scroll-locked] { margin-right: 0 !important; }
+   stays, so that would only push the page sideways. It also hides the body's overflow, which
+   would unstick the top bar and scroll it out of sight. */
+html body[data-scroll-locked] { margin-right: 0 !important; overflow: clip visible !important; }
 
 body {
   font-family: var(--body);

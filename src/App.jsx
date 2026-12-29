@@ -19,12 +19,6 @@ import { useAuth } from "./AuthContext";
 import CanItBeatGoku from "./CanItBeatGoku";
 import { EMPTY_FIGHTER, EMPTY_SETUP, SETTINGS } from "./arenaSetup";
 
-// The splash plays once per browser tab session, not on every reload.
-const SPLASH_KEY = "va-entered";
-function hasEntered() {
-  try { return window.sessionStorage.getItem(SPLASH_KEY) === "1"; } catch { return false; }
-}
-
 // A saved battle as arena setup, so it can be changed and run again. Saved settings are
 // checked against the current choices: an old battle may carry one that no longer exists.
 function setupFromBattle(data) {
@@ -46,7 +40,7 @@ export default function App() {
   // account page). Anonymous users get user === null and see none of it.
   // `recovery` is true when the visitor arrived from a reset-password email.
   const { user, loading: authLoading, recovery, linkError } = useAuth();
-  const [entered, setEntered] = useState(hasEntered);
+  const [entered, setEntered] = useState(false);
   const [page, setPage] = useState("home");
   const [sharedBattle, setSharedBattle] = useState(null);
   const [sharedLoading, setSharedLoading] = useState(false);
@@ -194,11 +188,6 @@ export default function App() {
     navigate("home");
   }
 
-  function enter() {
-    setEntered(true);
-    try { window.sessionStorage.setItem(SPLASH_KEY, "1"); } catch { /* plays again next time */ }
-  }
-
   // Arriving from an email link (valid recovery OR a dead/expired one) lands the
   // user with page still "home" and entered still false. Pin them to the accounts
   // page and mark the app entered, so that when the flag later clears (password
@@ -215,7 +204,7 @@ export default function App() {
   // them click "Press to Start" before they can set a new password would look like
   // the link was broken.
   if (!entered && !recovery && !linkError) {
-    return <SplashScreen onEnter={enter} />;
+    return <SplashScreen onEnter={() => setEntered(true)} />;
   }
 
   const footer = <Footer onNavigate={navigate} />;
