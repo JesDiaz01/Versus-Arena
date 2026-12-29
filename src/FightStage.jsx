@@ -20,7 +20,8 @@ function StagePhoto({ side, url, adjust, onFail }) {
   const aspect = loaded.url === url ? loaded.aspect : null;
   // A tall picture is a whole figure, with the head at the very top: the same setting starts
   // higher up there, and still reaches all the way down.
-  const y = aspect && aspect < 0.72 ? 100 * (a.y / 100) ** 1.6 : a.y;
+  const figure = aspect !== null && aspect < 0.72;
+  const y = figure ? 100 * (a.y / 100) ** 2.2 : a.y;
 
   function handleError() {
     setFailedUrl(url);
@@ -32,6 +33,7 @@ function StagePhoto({ side, url, adjust, onFail }) {
       {usable ? (
         <img
           key={url}
+          className={figure ? "figure" : undefined}
           src={url}
           alt=""
           referrerPolicy="no-referrer"

@@ -1032,6 +1032,8 @@ button:disabled { cursor: not-allowed; }
   /* FOOTER: stack columns */
   .footer-inner { flex-direction: column; gap: 2rem; padding: 2.5rem 1.25rem 2rem; }
   .footer-links { gap: 2rem; }
+  .footer-col { gap: 0; }
+  .footer-col a { min-height: 44px; }
   .footer-bottom { flex-direction: column; align-items: flex-start; }
 
   /* Scaler: tighten + let the dim grid stack */

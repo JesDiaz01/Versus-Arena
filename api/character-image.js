@@ -222,17 +222,25 @@ async function queryPortrait(wikiName, pageTitle, ctx) {
 
 // On the comics wikis a bare name is an index of everyone who has used it, and PageImages
 // picks any of them ("Thor" gives Eric Masterson). The page itself says who is meant: a main
-// page, whose portrait is best, or at least a main picture.
-async function fetchIndexPagePicture(wikiName, pageTitle, ctx) {
+// page, whose portrait is best, or at least a main picture. That main page can be one more
+// index: "Thor" leads to "Thor Odinson", and that to "Thor Odinson (Earth-616)".
+async function fetchIndexPagePicture(wikiName, pageTitle, ctx, hops = 2) {
+  // The stored source. Asking for it through action=parse makes the wiki rebuild the page,
+  // which takes longer than FETCH_TIMEOUT_MS on a big one ("Batman").
   const data = await fetchJson(
-    `https://${wikiName}.fandom.com/api.php?action=parse&page=${encodeURIComponent(pageTitle)}&redirects=1&prop=wikitext&section=0&format=json&origin=*`,
+    `https://${wikiName}.fandom.com/api.php?action=query&titles=${encodeURIComponent(pageTitle)}&redirects=1&prop=revisions&rvprop=content&rvslots=main&rvsection=0&format=json&origin=*`,
     ctx
   );
-  const source = data?.parse?.wikitext?.["*"] || "";
-  const main = source.match(/\|\s*(?:mainpage|main)\s*=\s*([^\n|[\]{}]+)/i);
+  const source = Object.values(data?.query?.pages || {})[0]?.revisions?.[0]?.slots?.main?.["*"] || "";
+  const main = source.match(/\|\s*(?:mainpage|main)\s*=\s*([^\n|[\]{}]+)/i)
+    || source.match(/\|\s*main_article1\s*=\s*\[\[([^\n|[\]{}]+)/i);
   if (main && main[1].trim()) {
     const portrait = await queryPortrait(wikiName, main[1].trim(), ctx);
     if (portrait?.url && !portrait.isIndex) return portrait.url;
+    if (portrait?.isIndex && hops > 1) {
+      const url = await fetchIndexPagePicture(wikiName, portrait.title, ctx, hops - 1);
+      if (url) return url;
+    }
   }
   const file = source.match(/\|\s*(?:main_article1|main_image|image)\s*=[^\n]*?([^\n;|[\]=:]+\.(?:jpe?g|png|webp))/i);
   return file ? fandomFileUrl(wikiName, file[1].trim(), ctx) : null;
@@ -260,7 +268,9 @@ async function fetchFandomPageImage(wikiName, pageTitle, nameForMatch, ctx) {
 
   // Fallback: scan the page's full image list (PageImages absent, empty or a childhood picture).
   try {
-    const url = `https://${wikiName}.fandom.com/api.php?action=parse&page=${encodeURIComponent(pageTitle)}&redirects=1${lastResort ? "&section=0" : ""}&prop=images|text&format=json&origin=*`;
+    // Always the whole page, which the wiki has stored: a single section of it is rebuilt for
+    // every request, and that takes longer than FETCH_TIMEOUT_MS ("Madara").
+    const url = `https://${wikiName}.fandom.com/api.php?action=parse&page=${encodeURIComponent(pageTitle)}&redirects=1&prop=${lastResort ? "images" : "images|text"}&format=json&origin=*`;
     const data = await fetchJson(url, ctx);
     if (!data) return lastResort;
     const images = data?.parse?.images || [];
@@ -273,14 +283,17 @@ async function fetchFandomPageImage(wikiName, pageTitle, nameForMatch, ctx) {
                lower.endsWith(".svg") || lower.includes("placeholder") || CHILDHOOD.test(imgName));
     });
 
-    // Option 2: float filenames that match the subject's name to the front; keep the
-    // rest in original order so we still return SOME image when nothing matches.
+    // Option 2: float filenames that match the subject's name to the front, one that is
+    // nothing but the name first ("Itachi.png"); keep the rest in original order so we
+    // still return SOME image when nothing matches.
     let ordered = acceptable;
     const target = normalizeForMatch(nameForMatch);
     if (target) {
       const matches = acceptable.filter(function(n) { return normalizeForMatch(n).includes(target); });
       if (matches.length > 0) {
         const rest = acceptable.filter(function(n) { return matches.indexOf(n) === -1; });
+        const isJustTheName = function(n) { return normalizeForMatch(n.replace(/\.\w+$/, "")) === target; };
+        matches.sort(function(a, b) { return isJustTheName(b) - isJustTheName(a); });
         ordered = matches.concat(rest);
       }
     }
